@@ -108,6 +108,14 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   τRd1 = 794 kPa < τSd1 = 1384 kPa ⇒ exige armadura)
 - Consistência: pilar interno à laje sem viga (laje lisa não modelada) e pilar-parede
   (b/h ≥ 5) apontados
+- TRRF (v0.2.66): tabela conferida linha a linha — grupos A a H contra a NBR 14432
+  tab. A.1 e divisões I-1 a I-3 e J-1 a J-4 contra a Tabela A da NPT 008 do CBM/PR;
+  classes de altura nos limites (23,00 m = P3; 23,01 m = P4); edificação isenta: todos os
+  elementos "isento", nenhum reprovado mesmo com TRRF de 180 min; pilar 15×20
+  (b′ = 171 mm < 190 mm) sai "não verificado"; TRRF por grupo reproduz a verificação da
+  edificação inteira naquele tempo
+- Apoios no detalhe da viga (v0.2.66): um apoio por divisa de vão, com o pilar certo e a
+  largura na direção da viga; faces do pilar a meia largura do eixo
 - Armaduras em 3D (v0.2.65): toda barra fica dentro do concreto (altura, largura e
   comprimento da viga; contorno do pilar, inclusive girado, circular e em L); a soma das
   barras desenhadas em todos os pavimentos é igual à quantidade do quadro de ferros,

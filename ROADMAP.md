@@ -805,6 +805,47 @@
   mecanismo do ⌘+/⌘−) — projetor/meetup
 - [x] Nada de cálculo tocado — 482 testes seguem passando; typecheck ok
 
+## v0.2.66 — Issue #31: TRRF automático, manual ou isento; pilares de apoio no detalhe da viga
+
+> A verificação de incêndio só conhecia "TRRF da tabela" ou um valor fixo: uma
+> edificação dispensada de TRRF aparecia como reprovada. No detalhe da viga, os
+> apoios eram hachuras, sem dizer que pilar estava ali.
+
+**Parâmetros do Projeto → Incêndio**
+- [x] **Critério do TRRF**: automático (tabela por ocupação e altura), manual
+  (começa preenchido com a sugestão do programa) ou **edificação isenta**
+- [x] **Isenção declarada pelo responsável técnico**, com norma ou
+  regulamentação, item que a fundamenta e justificativa. O programa não decide
+  a isenção — as hipóteses variam de estado para estado — e a registra
+- [x] **TRRF por grupo de elementos** (vigas, pilares, lajes) no modo manual
+- [x] Dados do enquadramento: área construída (informada ou a soma das lajes),
+  carga de incêndio específica, pavimentos e classe de altura
+- [x] Ocupações de **indústria (I-1 a I-3)** e **depósito (J-1 a J-4)** na
+  tabela de TRRF
+- [x] Aviso (na tela e na análise) quando a isenção ou um TRRF menor que o da
+  tabela fica sem justificativa
+
+**Resultados**
+- [x] Quatro situações por elemento: **atende**, **não atende**, **isento** e
+  **não verificado** — edificação isenta não aparece mais como reprovada
+- [x] "Não verificado": verificação desligada, ou pilar fora dos limites do
+  método analítico (antes saía como reprovado)
+- [x] Vigas de mesmo nome em plantas diferentes deixam de se confundir na lista
+- [x] **Memorial**: seção 13.1 com o critério, a norma, o dispositivo, os dados
+  da edificação, o TRRF da tabela e o adotado e a justificativa; 13.2 com a
+  situação de cada elemento
+
+**Detalhe da viga (pedido na #28)**
+- [x] No lugar das hachuras, o **pilar de apoio** desenhado na largura real,
+  com linha de eixo e **balão com o nome** (P1, P2…)
+- [x] Viga apoiada em viga: a seção da viga de apoio, com o nome; pilar que
+  nasce na viga: desenhado acima dela; ponta em balanço: sem apoio
+
+**Fora desta versão**
+- [ ] Enquadramento automático nas hipóteses de isenção (cada estado tem as suas)
+- [ ] Reduções automáticas de TRRF (chuveiros, tempo equivalente)
+- [ ] TRRF por elemento individual; subsolos; classes acima de 80 m
+
 ## v0.2.65 — Issue #25 (1ª parte): armaduras na vista 3D
 
 > As armaduras só apareciam nas pranchas, elemento por elemento; não dava para

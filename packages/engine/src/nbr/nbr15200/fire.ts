@@ -1,7 +1,8 @@
 /**
  * Estruturas em situação de incêndio:
- *  - NBR 14432:2001 tab. A.1 — TRRF por grupo de ocupação × altura (orientativo;
- *    confirmar divisão exata e isenções com a norma e a IT do CB local).
+ *  - TRRF por ocupação × altura: NBR 14432:2001 tab. A.1 e, para indústria e
+ *    depósito, a tabela das instruções técnicas estaduais (orientativo; isenções
+ *    e reduções são declaradas pelo engenheiro, conforme a regulamentação local).
  *  - NBR 15200:2012 — método tabular p/ vigas (tab. 4 e 5) e lajes (tab. 6 e 7)
  *    e método analítico p/ pilares (§8.4, eq. do TRF).
  *
@@ -11,10 +12,22 @@
 import type { OccupancyGroup, TRRF } from '../../model/types'
 
 // ---------------------------------------------------------------------------
-// NBR 14432 — TRRF por ocupação × altura da edificação
+// TRRF por ocupação × altura da edificação
 // ---------------------------------------------------------------------------
 
-/** classes de altura: h ≤ 6 · 6 < h ≤ 12 · 12 < h ≤ 23 · 23 < h ≤ 30 · h > 30 (m) */
+/**
+ * Tabela de TRRF (min) por classe de altura: P1 h ≤ 6 · P2 6 < h ≤ 12 ·
+ * P3 12 < h ≤ 23 · P4 23 < h ≤ 30 · P5 h > 30 (m).
+ *
+ * Grupos A a H: NBR 14432:2001 tab. A.1, sem as reduções entre parênteses.
+ * Divisões I e J: Tabela A das instruções técnicas estaduais (valores
+ * conferidos na NPT 008 do CBM/PR), que detalham I-1 a I-3 e J-1 a J-4.
+ * J-1 nas classes P1 e P2 costuma ser isenta nessas instruções (a tabela manda
+ * ao item de isenção); aqui fica 30 min, a favor da segurança.
+ *
+ * É uma SUGESTÃO: acima de 80 m, para ocupações mistas, subsolos e para as
+ * isenções e reduções vale a regulamentação do Corpo de Bombeiros do estado.
+ */
 const TRRF_TABLE: Record<OccupancyGroup, TRRF[]> = {
   A: [30, 30, 60, 90, 120], // residencial
   B: [30, 60, 60, 90, 120], // hospedagem
@@ -24,12 +37,48 @@ const TRRF_TABLE: Record<OccupancyGroup, TRRF[]> = {
   F: [60, 60, 60, 90, 120], // locais de reunião de público
   G: [30, 60, 60, 90, 120], // garagens
   H: [30, 60, 60, 90, 120], // serviços de saúde
+  'I-1': [30, 30, 30, 60, 120],
+  'I-2': [30, 30, 60, 90, 120],
+  'I-3': [60, 60, 90, 120, 120],
+  'J-1': [30, 30, 30, 30, 60],
+  'J-2': [30, 30, 30, 30, 60],
+  'J-3': [30, 60, 60, 120, 120],
+  'J-4': [60, 60, 90, 120, 120],
 }
 
-/** TRRF requerido (min) — NBR 14432 tab. A.1 (h = altura da edificação, m) */
+/** descrição de cada ocupação, na ordem das listas */
+export const OCCUPANCY_LABEL: Record<OccupancyGroup, string> = {
+  A: 'Residencial',
+  B: 'Serviços de hospedagem',
+  C: 'Comercial varejista',
+  D: 'Serviços profissionais e técnicos',
+  E: 'Educacional e cultura física',
+  F: 'Locais de reunião de público',
+  G: 'Serviços automotivos (garagens)',
+  H: 'Serviços de saúde e institucionais',
+  'I-1': 'Industrial — baixa carga de incêndio',
+  'I-2': 'Industrial — média carga de incêndio',
+  'I-3': 'Industrial — alta carga de incêndio',
+  'J-1': 'Depósito — material incombustível',
+  'J-2': 'Depósito — baixa carga de incêndio',
+  'J-3': 'Depósito — média carga de incêndio',
+  'J-4': 'Depósito — alta carga de incêndio',
+}
+
+const HEIGHT_CLASSES = ['P1 (h ≤ 6 m)', 'P2 (6 < h ≤ 12 m)', 'P3 (12 < h ≤ 23 m)', 'P4 (23 < h ≤ 30 m)', 'P5 (h > 30 m)']
+
+function heightIndex(height: number): number {
+  return height <= 6 ? 0 : height <= 12 ? 1 : height <= 23 ? 2 : height <= 30 ? 3 : 4
+}
+
+/** classe de altura da tabela de TRRF, ex.: "P3 (12 < h ≤ 23 m)" */
+export function trrfHeightClass(height: number): string {
+  return HEIGHT_CLASSES[heightIndex(height)]
+}
+
+/** TRRF da tabela (min) para a ocupação e a altura da edificação (m) */
 export function requiredTRRF(occupancy: OccupancyGroup, height: number): TRRF {
-  const idx = height <= 6 ? 0 : height <= 12 ? 1 : height <= 23 ? 2 : height <= 30 ? 3 : 4
-  return TRRF_TABLE[occupancy][idx]
+  return (TRRF_TABLE[occupancy] ?? TRRF_TABLE.A)[heightIndex(height)]
 }
 
 // ---------------------------------------------------------------------------
@@ -221,6 +270,8 @@ export interface FireColumnCheck {
   /** tempo de resistência ao fogo calculado, min */
   trf: number
   ok: boolean
+  /** seção fora dos limites do método (b′ < 190 mm): não há TRF calculado */
+  outOfRange?: boolean
   notes: string[]
 }
 
@@ -240,7 +291,7 @@ export function checkColumnFire(inp: FireColumnInput, trrf: number): FireColumnC
   const bPrime = h <= 1.5 * b ? (2 * (b * h)) / (b + h) : 1.2 * b
   if (bPrime < 190) {
     notes.push(`b′ = ${bPrime.toFixed(0)} mm < 190 mm — fora do método analítico (aumentar seção).`)
-    return { trf: 0, ok: false, notes }
+    return { trf: 0, ok: false, outOfRange: true, notes }
   }
   let lefFi = inp.lefFi
   if (lefFi > 6) {

@@ -18,6 +18,7 @@ import {
   type Project,
   type Reaction,
   type SlabDesignOutput,
+  type FireStatus,
 } from '@hyperframe/engine'
 import { selectedRefs, useStore, type ResultsTab } from '../store'
 import { exportFile } from '../io/fileio'
@@ -1647,39 +1648,76 @@ function ReservatoriosTab({ results }: { results: AnalysisResults }) {
 // aba: incêndio
 // ---------------------------------------------------------------------------
 
-function IncendioTab({ results }: { results: AnalysisResults }) {
+const FIRE_STATUS: Record<FireStatus, { label: string; chip: string }> = {
+  atende: { label: 'atende', chip: 'chip ok' },
+  'nao-atende': { label: 'não atende', chip: 'chip err' },
+  isento: { label: 'isento', chip: 'chip' },
+  'nao-verificado': { label: 'não verificado', chip: 'chip warn' },
+}
+
+/** resumo da situação de incêndio numa frase (aba e relatório) */
+export function fireSummaryText(fire: AnalysisResults['fire']): string {
+  if (!fire.enabled) return 'Não verificado — verificação de incêndio desativada.'
+  const s = fire.summary
+  if (fire.mode === 'isento') return `Edificação isenta de TRRF — ${s.isento} elemento(s) com a verificação dispensada.`
+  const parts = [`${s.atende} atendem`]
+  if (s['nao-atende'] > 0) parts.push(`${s['nao-atende']} NÃO atendem`)
+  if (s['nao-verificado'] > 0) parts.push(`${s['nao-verificado']} não verificado(s)`)
+  return parts.join(' · ') + '.'
+}
+
+export function IncendioTab({ results }: { results: AnalysisResults }) {
   const fire = results.fire
   if (!fire.enabled) {
-    return <Empty text="Verificação de incêndio desativada — habilite em Parâmetros do Projeto." />
+    return (
+      <Empty text="Não verificado — a verificação de incêndio está desativada. Habilite em Parâmetros do Projeto." />
+    )
   }
+  const exempt = fire.mode === 'isento'
   const groups: ['viga' | 'laje' | 'pilar', string][] = [
     ['viga', 'Vigas (tab. 4/5 — método tabular)'],
     ['laje', 'Lajes (tab. 6/7 — método tabular)'],
     ['pilar', 'Pilares (§8.4 — método analítico)'],
   ]
+  const s = fire.summary
+  const dash = (v: string) => (exempt ? '—' : v)
   return (
-    <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '4px 0 10px', fontSize: 12 }}>
+    <div data-testid="fire-tab">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '4px 0 6px', fontSize: 12 }}>
         <span className="chip" style={{ fontWeight: 700 }}>
-          TRRF = {fire.trrf} min
+          {exempt ? 'ISENTA de TRRF' : `TRRF = ${fire.trrf} min`}
         </span>
-        <span>
-          NBR 14432: grupo {fire.occupancy}, h = {fmt(fire.buildingHeight, 1)} m → sugerido{' '}
-          {fire.trrfSuggested} min
+        <span className="chip">
+          {exempt ? 'isenção declarada' : fire.mode === 'manual' ? 'definido manualmente' : 'automático (tabela)'}
         </span>
-        {fire.allOk ? (
-          <span className="chip ok">todos os elementos atendem</span>
-        ) : (
-          <span className="chip err">há elementos que NÃO atendem</span>
+        {s.atende > 0 && <span className="chip ok">{s.atende} atendem</span>}
+        {s['nao-atende'] > 0 && <span className="chip err">{s['nao-atende']} não atendem</span>}
+        {s['nao-verificado'] > 0 && <span className="chip warn">{s['nao-verificado']} não verificados</span>}
+        {s.isento > 0 && <span className="chip">{s.isento} isentos</span>}
+      </div>
+      <div style={{ fontSize: 11.5, marginBottom: 10, lineHeight: 1.5 }}>
+        {fire.regulation ?? 'ABNT NBR 14432:2001'}
+        {fire.basisItem ? ` — ${fire.basisItem}` : ''} · ocupação {fire.occupancy} ({fire.occupancyLabel}) · h ={' '}
+        {fmt(fire.buildingHeight, 2)} m, classe {fire.heightClass} · {fire.stories} pav. · {fmt(fire.builtArea, 0)} m²
+        {fire.builtAreaEstimated ? ' (estimada)' : ''}
+        {fire.fireLoad !== undefined ? ` · ${fmt(fire.fireLoad, 0)} MJ/m²` : ''} · TRRF da tabela: {fire.trrfSuggested} min
+        {fire.mode !== 'automatico' && (
+          <div style={{ color: fire.justification ? undefined : 'var(--warn)' }}>
+            Justificativa: {fire.justification ?? 'não informada — registre em Parâmetros do Projeto → Incêndio.'}
+          </div>
         )}
       </div>
 
       {groups.map(([kind, title]) => {
         const items = fire.items.filter((i) => i.kind === kind)
         if (items.length === 0) return null
+        const kindTrrf = items[0].trrf
         return (
           <div key={kind}>
-            <SectionTitle>{title}</SectionTitle>
+            <SectionTitle>
+              {title}
+              {!exempt && kindTrrf !== fire.trrf ? ` — TRRF ${kindTrrf} min` : ''}
+            </SectionTitle>
             <table className="table">
               <thead>
                 <tr>
@@ -1689,7 +1727,7 @@ function IncendioTab({ results }: { results: AnalysisResults }) {
                   <th>c1 (mm)</th>
                   <th>c1 req. (mm)</th>
                   {kind === 'pilar' && <th>TRF (min)</th>}
-                  <th>Verificação</th>
+                  <th>Situação</th>
                 </tr>
               </thead>
               <tbody>
@@ -1697,16 +1735,12 @@ function IncendioTab({ results }: { results: AnalysisResults }) {
                   <tr key={i.element} title={i.notes.join(' · ') || undefined}>
                     <td style={{ fontFamily: 'var(--sans)' }}>{i.element}</td>
                     <td>{fmt(i.dim, 0)}</td>
-                    <td>{fmt(i.dimRequired, 0)}</td>
+                    <td>{dash(fmt(i.dimRequired, 0))}</td>
                     <td>{fmt(i.c1, 0)}</td>
-                    <td>{fmt(i.c1Required, kind === 'viga' ? 1 : 0)}</td>
+                    <td>{dash(fmt(i.c1Required, kind === 'viga' ? 1 : 0))}</td>
                     {kind === 'pilar' && <td>{i.trf !== undefined ? fmt(i.trf, 0) : '—'}</td>}
                     <td>
-                      {i.ok ? (
-                        <span className="chip ok">atende</span>
-                      ) : (
-                        <span className="chip err">não atende</span>
-                      )}
+                      <span className={FIRE_STATUS[i.status].chip}>{FIRE_STATUS[i.status].label}</span>
                     </td>
                   </tr>
                 ))}
@@ -1717,11 +1751,15 @@ function IncendioTab({ results }: { results: AnalysisResults }) {
       })}
 
       {fire.notes.map((n, i) => (
-        <div key={i} className="faint" style={{ fontSize: 11, marginTop: 6, lineHeight: 1.5 }}>
+        <div
+          key={i}
+          className={n.startsWith('ATENÇÃO') ? undefined : 'faint'}
+          style={{ fontSize: 11, marginTop: 6, lineHeight: 1.5, color: n.startsWith('ATENÇÃO') ? 'var(--warn)' : undefined }}
+        >
           {n}
         </div>
       ))}
-    </>
+    </div>
   )
 }
 
@@ -2681,12 +2719,11 @@ function RelatorioTab({ results, project }: { results: AnalysisResults; project:
           <>
             <h3 style={rH3}>5f. Situação de incêndio (NBR 14432 / NBR 15200)</h3>
             <p style={{ fontSize: 11.5, margin: '6px 0 4px' }}>
-              TRRF adotado: {results.fire.trrf} min (grupo {results.fire.occupancy}, altura{' '}
-              {fmt(results.fire.buildingHeight, 1)} m → sugerido {results.fire.trrfSuggested} min).
-              Resultado:{' '}
-              {results.fire.allOk
-                ? 'todos os elementos verificados ATENDEM ao método tabular/analítico.'
-                : `${results.fire.items.filter((i) => !i.ok).length} elemento(s) NÃO atendem — ver aba Incêndio.`}
+              {results.fire.mode === 'isento'
+                ? `Edificação considerada isenta de TRRF por declaração do responsável técnico${results.fire.basisItem ? ` (${results.fire.basisItem})` : ''}. `
+                : `TRRF adotado: ${results.fire.trrf} min${results.fire.mode === 'manual' ? ', informado pelo engenheiro' : ''} (ocupação ${results.fire.occupancy}, altura ${fmt(results.fire.buildingHeight, 1)} m → tabela: ${results.fire.trrfSuggested} min). `}
+              Resultado: {fireSummaryText(results.fire)}
+              {results.fire.mode !== 'automatico' ? ` Justificativa: ${results.fire.justification ?? 'não informada'}.` : ''}
             </p>
             {!results.fire.allOk && (
               <ul style={{ margin: '4px 0 10px', paddingLeft: 18 }}>

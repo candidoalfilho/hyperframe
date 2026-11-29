@@ -65,14 +65,14 @@ export interface RebarGroup3D {
 // geometria ao longo da viga
 // ---------------------------------------------------------------------------
 
-interface PathGeom {
+export interface PathGeom {
   pts: Vec2[]
   /** estação acumulada de cada vértice */
   st: number[]
   total: number
 }
 
-function pathGeom(path: Vec2[]): PathGeom {
+export function pathGeom(path: Vec2[]): PathGeom {
   const pts: Vec2[] = []
   const st: number[] = []
   let total = 0
@@ -114,7 +114,7 @@ function segAt(g: PathGeom, s: number): number {
 }
 
 /** ponto e tangente unitária na estação `s` */
-function frameAt(g: PathGeom, s: number): { x: number; y: number; tx: number; ty: number } {
+export function frameAt(g: PathGeom, s: number): { x: number; y: number; tx: number; ty: number } {
   const i = segAt(g, s)
   const a = g.pts[i]
   const b = g.pts[i + 1]
@@ -157,7 +157,7 @@ function barSlots(n: number, phi: number, bw: number, cover: number, phiT: numbe
 }
 
 /** vãos de cada viga ao longo do eixo: estação de início e fim, pelo modelo de análise */
-function beamSpanStations(project: Project, results: AnalysisResults): Map<string, Map<number, [number, number]>> {
+export function beamSpanStations(project: Project, results: AnalysisResults): Map<string, Map<number, [number, number]>> {
   const geoms = new Map<string, PathGeom>()
   for (const pl of project.plans) for (const b of pl.beams) geoms.set(b.id, pathGeom(b.path))
   const { model } = results

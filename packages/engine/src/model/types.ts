@@ -641,14 +641,50 @@ export interface CostParams {
 /** Tempo requerido de resistência ao fogo, min (NBR 14432) */
 export type TRRF = 30 | 60 | 90 | 120 | 180
 
-/** Grupos de ocupação da NBR 14432 tab. A.1 (seleção usual) */
-export type OccupancyGroup = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'
+/**
+ * Ocupação para a tabela de TRRF: grupos A a H (todas as divisões usuais do
+ * grupo) e as divisões de indústria (I) e depósito (J), que têm tempos próprios.
+ */
+export type OccupancyGroup =
+  | 'A'
+  | 'B'
+  | 'C'
+  | 'D'
+  | 'E'
+  | 'F'
+  | 'G'
+  | 'H'
+  | 'I-1'
+  | 'I-2'
+  | 'I-3'
+  | 'J-1'
+  | 'J-2'
+  | 'J-3'
+  | 'J-4'
 
 export interface FireParams {
   enabled: boolean
-  /** TRRF manual (min) ou 'auto' — sugerido pela NBR 14432 conforme grupo/altura */
+  /** TRRF informado (min) ou 'auto' — o da tabela, conforme ocupação e altura */
   trrf: TRRF | 'auto'
   occupancy: OccupancyGroup
+  /**
+   * Edificação dispensada de TRRF por enquadramento em hipótese de isenção
+   * (NBR 14432, IT/NT do Corpo de Bombeiros). É uma DECLARAÇÃO do responsável
+   * técnico: o programa não decide a isenção, registra-a no memorial.
+   */
+  exempt?: boolean
+  /** norma ou regulamentação adotada, ex.: "ABNT NBR 14432:2001", "NT 08/2026 — CBMMS" */
+  regulation?: string
+  /** dispositivo que fundamenta a isenção ou a redução, ex.: "Anexo A, item A.2.3.1" */
+  basisItem?: string
+  /** justificativa técnica da isenção ou do TRRF informado à mão */
+  justification?: string
+  /** área total construída, m² (ausente = estimada pelas lajes) */
+  builtArea?: number
+  /** carga de incêndio específica, MJ/m² */
+  fireLoad?: number
+  /** TRRF próprio por grupo de elementos (ausente = o da edificação) */
+  byKind?: { viga?: TRRF; pilar?: TRRF; laje?: TRRF }
 }
 
 /** Tipo executivo da estaca (fatores F1/F2 de Aoki–Velloso) */

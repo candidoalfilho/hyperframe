@@ -10,6 +10,7 @@
 import type { AnalysisResults } from '../analysis/types'
 import type { Project, SheetFormatId, SheetItem, SheetLayout, SheetSource } from '../model/types'
 import { buildBeamDetailDrawing } from './beamDetail'
+import { beamSupportMarks } from './beamSupports'
 import { buildColumnDetailDrawing } from './columnDetail'
 import { buildColumnElevationDrawing } from './columnElevation'
 import { buildFormworkDrawing } from './formwork'
@@ -220,7 +221,7 @@ export function buildSourceDrawing(
         const spans = results.detailing.beams.filter((b) => b.beamId === src.beamId)
         if (spans.length === 0) return null
         const items = results.detailing.steel.items.filter((it) => it.elementId === src.beamId)
-        return buildBeamDetailDrawing(spans[0].beamName, spans, undefined, items)
+        return buildBeamDetailDrawing(spans[0].beamName, spans, undefined, items, beamSupportMarks(project, results, src.beamId))
       }
       case 'pilares':
         return buildColumnDetailDrawing(results.detailing.columns)

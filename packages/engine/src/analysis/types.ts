@@ -639,30 +639,64 @@ export interface TankDesignResultItem {
 // incêndio (NBR 14432 + NBR 15200)
 // ---------------------------------------------------------------------------
 
+/**
+ * Resultado da verificação de um elemento em situação de incêndio:
+ * 'isento' = verificação dispensada (edificação isenta de TRRF);
+ * 'nao-verificado' = o método não se aplica ao elemento ou faltam dados.
+ */
+export type FireStatus = 'atende' | 'nao-atende' | 'isento' | 'nao-verificado'
+
 export interface FireCheckItem {
   element: string
   kind: 'viga' | 'laje' | 'pilar'
   /** dimensão relevante (bw/h/bmin), mm */
   dim: number
+  /** 0 quando não há exigência (isento) */
   dimRequired: number
   /** distância do eixo da armadura à face, mm */
   c1: number
   c1Required: number
   /** TRF calculado (pilares, método analítico), min */
   trf?: number
+  /** TRRF exigido deste elemento, min (0 = isento) */
+  trrf: number
+  status: FireStatus
+  /** false só em 'nao-atende' e 'nao-verificado' */
   ok: boolean
   notes: string[]
 }
 
 export interface FireCheckResults {
   enabled: boolean
-  /** TRRF adotado, min */
+  /** como o TRRF foi definido */
+  mode: 'automatico' | 'manual' | 'isento'
+  /** TRRF adotado para a edificação, min (0 = isenta) */
   trrf: number
-  /** TRRF sugerido pela NBR 14432 (grupo/altura) */
+  /** TRRF da tabela para a ocupação e a altura (referência, mesmo se isenta) */
   trrfSuggested: number
+  /** TRRF por grupo de elementos, quando difere do da edificação */
+  trrfByKind?: { viga?: number; pilar?: number; laje?: number }
   occupancy: string
+  /** descrição da ocupação, ex.: "Residencial" */
+  occupancyLabel: string
+  /** classe de altura da tabela, ex.: "P3 (12 < h ≤ 23 m)" */
+  heightClass: string
   buildingHeight: number
+  /** pavimentos com estrutura (níveis com planta) */
+  stories: number
+  /** área total construída, m²: a informada ou a estimada pelas lajes */
+  builtArea: number
+  builtAreaEstimated: boolean
+  /** carga de incêndio específica informada, MJ/m² */
+  fireLoad?: number
+  /** norma/regulamentação, dispositivo e justificativa registrados pelo engenheiro */
+  regulation?: string
+  basisItem?: string
+  justification?: string
   items: FireCheckItem[]
+  /** quantos elementos em cada situação */
+  summary: Record<FireStatus, number>
+  /** nenhum elemento reprovado nem sem verificação */
   allOk: boolean
   notes: string[]
 }
