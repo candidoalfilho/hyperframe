@@ -5,7 +5,7 @@ macOS + Windows (Tauri) e navegador. Alternativa moderna e aberta aos softwares
 estruturais tradicionais do mercado — **100% open source**, com binários por
 sistema e código-fonte no site.
 
-![status](https://img.shields.io/badge/vers%C3%A3o-0.2.65-orange) ![tests](https://img.shields.io/badge/testes-868%20passando-brightgreen)
+![status](https://img.shields.io/badge/vers%C3%A3o-0.2.66-orange) ![tests](https://img.shields.io/badge/testes-900%20passando-brightgreen)
 
 ## O que já faz (v0.2.52)
 
@@ -81,7 +81,7 @@ sistema e código-fonte no site.
 - **Interação solo-estrutura**: sondagem SPT por camadas → **molas de apoio CRV/CRH**
   (Es = α·K·NSPT — Teixeira & Godoy p/ sapatas; **Aoki–Velloso** p/ estacas), re-análise
   do pórtico sobre apoios elásticos, **recalques ELS-QP** e distorções angulares
-- **Incêndio (NBR 14432 + NBR 15200)**: TRRF automático por ocupação×altura, método
+- **Incêndio (NBR 14432 + NBR 15200)**: TRRF automático por ocupação×altura, manual (por edificação ou grupo de elementos) ou **edificação isenta** com norma, item e justificativa registrados no memorial; resultado por elemento em atende / não atende / isento / não verificado; método
   tabular p/ vigas e lajes, método analítico p/ pilares — aba própria e relatório
 - **Pranchas e detalhamento**: planta de forma (cotas entre eixos), **corte
   esquemático** (níveis, pilares, vigas seccionadas e pé-direito cotado), **planta de

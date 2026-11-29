@@ -1296,39 +1296,85 @@ export function buildMemorialPdf(
 
   // -------------------------------------------------------------- 13. incêndio
   L.h1('13. Situação de incêndio (NBR 14432 / NBR 15200)')
-  if (results.fire.enabled) {
-    L.para(
-      `TRRF adotado: ${results.fire.trrf} min — grupo ${results.fire.occupancy}, altura ${fmt(results.fire.buildingHeight, 1)} m (sugerido ${results.fire.trrfSuggested} min). ` +
-        (results.fire.allOk
-          ? 'Todos os elementos verificados ATENDEM.'
-          : `${results.fire.items.filter((i) => !i.ok).length} elemento(s) NÃO atendem.`),
-    )
-    L.table(
+  {
+    const f = results.fire
+    const STATUS: Record<string, string> = {
+      atende: 'atende',
+      'nao-atende': 'NÃO ATENDE',
+      isento: 'isento',
+      'nao-verificado': 'não verif.',
+    }
+    // ---- 13.1 como o TRRF foi definido: o que a decisão deixa registrado
+    L.h2('13.1 Critério do TRRF')
+    L.kv([
       [
-        { t: 'Elemento', w: 30 },
-        { t: 'Tipo', w: 10 },
-        { t: 'b|h (mm)', w: 13, align: 'r' },
-        { t: 'mín (mm)', w: 13, align: 'r' },
-        { t: 'c1 (mm)', w: 12, align: 'r' },
-        { t: 'c1 req.', w: 12, align: 'r' },
-        { t: 'TRF (min)', w: 13, align: 'r' },
-        { t: 'Verif.', w: 12, align: 'c' },
+        'Critério',
+        f.mode === 'isento'
+          ? 'Isenção de TRRF declarada pelo responsável técnico'
+          : f.mode === 'manual'
+            ? 'TRRF informado pelo engenheiro (definição manual)'
+            : 'TRRF determinado pela tabela (automático)',
       ],
-      results.fire.items.map((i) => [
-        i.element,
-        i.kind,
-        fmt(i.dim, 0),
-        fmt(i.dimRequired, 0),
-        fmt(i.c1, 0),
-        fmt(i.c1Required, 0),
-        i.trf !== undefined ? fmt(i.trf, 0) : '—',
-        i.ok ? 'atende' : 'NÃO',
-      ]),
-      7.0,
-    )
-    for (const n of results.fire.notes) L.para(n, 7.6, 'I', 0.32)
-  } else {
-    L.para('Verificação de incêndio desativada nas configurações do projeto.')
+      ['Norma / regulamentação', f.regulation ?? 'ABNT NBR 14432:2001 (TRRF) e ABNT NBR 15200:2012 (verificação)'],
+      ...(f.basisItem ? ([['Dispositivo', f.basisItem]] as [string, string][]) : []),
+      ['Ocupação', `${f.occupancy} — ${f.occupancyLabel}`],
+      ['Altura da edificação', `${fmt(f.buildingHeight, 2)} m — classe ${f.heightClass}`],
+      ['Pavimentos com estrutura', String(f.stories)],
+      ['Área construída', `${fmt(f.builtArea, 0)} m²${f.builtAreaEstimated ? ' (estimada pela soma das lajes)' : ' (informada)'}`],
+      ...(f.fireLoad !== undefined ? ([['Carga de incêndio específica', `${fmt(f.fireLoad, 0)} MJ/m²`]] as [string, string][]) : []),
+      ['TRRF da tabela', `${f.trrfSuggested} min`],
+      ['TRRF adotado', f.mode === 'isento' ? 'não exigido (edificação isenta)' : `${f.trrf} min`],
+      ...(f.trrfByKind
+        ? ([
+            [
+              'TRRF por grupo de elementos',
+              `vigas ${f.trrfByKind.viga ?? f.trrf} min · pilares ${f.trrfByKind.pilar ?? f.trrf} min · lajes ${f.trrfByKind.laje ?? f.trrf} min`,
+            ],
+          ] as [string, string][])
+        : []),
+      ...(f.mode !== 'automatico' ? ([['Justificativa', f.justification ?? 'NÃO INFORMADA']] as [string, string][]) : []),
+    ])
+    if (!f.enabled) {
+      L.para('Verificação de incêndio desativada nas configurações do projeto: os elementos NÃO FORAM VERIFICADOS em situação de incêndio.')
+    } else {
+      // ---- 13.2 resultado por elemento
+      L.h2('13.2 Verificação dos elementos')
+      const s = f.summary
+      L.para(
+        f.mode === 'isento'
+          ? `Edificação isenta de TRRF: ${s.isento} elemento(s) com a verificação dispensada. Nenhum elemento é reprovado por um TRRF que não é exigido.`
+          : `${s.atende} elemento(s) atendem` +
+              (s['nao-atende'] > 0 ? ` · ${s['nao-atende']} NÃO ATENDEM` : '') +
+              (s['nao-verificado'] > 0 ? ` · ${s['nao-verificado']} não verificado(s)` : '') +
+              '.',
+      )
+      L.table(
+        [
+          { t: 'Elemento', w: 30 },
+          { t: 'Tipo', w: 9 },
+          { t: 'TRRF', w: 9, align: 'r' },
+          { t: 'b|h (mm)', w: 12, align: 'r' },
+          { t: 'mín (mm)', w: 12, align: 'r' },
+          { t: 'c1 (mm)', w: 11, align: 'r' },
+          { t: 'c1 req.', w: 11, align: 'r' },
+          { t: 'TRF (min)', w: 12, align: 'r' },
+          { t: 'Situação', w: 14, align: 'c' },
+        ],
+        f.items.map((i) => [
+          i.element,
+          i.kind,
+          i.status === 'isento' ? '—' : String(i.trrf),
+          fmt(i.dim, 0),
+          i.status === 'isento' ? '—' : fmt(i.dimRequired, 0),
+          fmt(i.c1, 0),
+          i.status === 'isento' ? '—' : fmt(i.c1Required, 0),
+          i.trf !== undefined ? fmt(i.trf, 0) : '—',
+          STATUS[i.status] ?? i.status,
+        ]),
+        7.0,
+      )
+      for (const n of f.notes) L.para(n, 7.6, 'I', 0.32)
+    }
   }
 
   // --------------------------------------------------------- 14. quantitativos

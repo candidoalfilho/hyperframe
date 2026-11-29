@@ -1,4 +1,4 @@
-import type { CAA } from './types'
+import type { CAA, OccupancyGroup } from './types'
 
 /**
  * Presets normativos. Valores de norma transcritos para consulta rápida na UI.
@@ -195,7 +195,7 @@ export const PILE_PRESETS: PilePreset[] = [
 // NBR 14432 — grupos de ocupação (tab. A.1, seleção usual)
 // ---------------------------------------------------------------------------
 
-export const OCCUPANCY_OPTIONS: { value: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'; label: string }[] = [
+export const OCCUPANCY_OPTIONS: { value: OccupancyGroup; label: string }[] = [
   { value: 'A', label: 'A — Residencial' },
   { value: 'B', label: 'B — Serviços de hospedagem (hotéis)' },
   { value: 'C', label: 'C — Comercial varejista' },
@@ -204,6 +204,13 @@ export const OCCUPANCY_OPTIONS: { value: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G'
   { value: 'F', label: 'F — Locais de reunião de público' },
   { value: 'G', label: 'G — Serviços automotivos (garagens)' },
   { value: 'H', label: 'H — Serviços de saúde (hospitais)' },
+  { value: 'I-1', label: 'I-1 — Indústria, baixa carga de incêndio' },
+  { value: 'I-2', label: 'I-2 — Indústria, média carga de incêndio' },
+  { value: 'I-3', label: 'I-3 — Indústria, alta carga de incêndio' },
+  { value: 'J-1', label: 'J-1 — Depósito de material incombustível' },
+  { value: 'J-2', label: 'J-2 — Depósito, baixa carga de incêndio' },
+  { value: 'J-3', label: 'J-3 — Depósito, média carga de incêndio' },
+  { value: 'J-4', label: 'J-4 — Depósito, alta carga de incêndio' },
 ]
 
 // ---------------------------------------------------------------------------

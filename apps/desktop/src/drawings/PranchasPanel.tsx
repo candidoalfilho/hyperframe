@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  beamSupportMarks,
   buildBeamDetailDrawing,
   buildColumnDetailDrawing,
   buildColumnElevationDrawing,
@@ -160,7 +161,13 @@ export default function PranchasPanel() {
         const steelItems = results.detailing.steel.items.filter(
           (it) => it.elementId === effectiveBeam.id,
         )
-        return buildBeamDetailDrawing(effectiveBeam.name, spans, undefined, steelItems)
+        return buildBeamDetailDrawing(
+          effectiveBeam.name,
+          spans,
+          undefined,
+          steelItems,
+          beamSupportMarks(project, results, effectiveBeam.id),
+        )
       }
       if (tipo === 'pilar-elev') {
         const det = results.detailing.columns.find((c) => c.columnId === effectiveCol?.id)

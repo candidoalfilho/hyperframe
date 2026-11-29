@@ -1,6 +1,8 @@
 /**
  * Armação de viga em elevação no estilo de prancha BR: vãos em sequência no
- * comprimento real, apoios hachurados, barras com GANCHOS desenhados
+ * comprimento real, apoios desenhados e identificados (o pilar ou a viga de
+ * apoio, com o nome num balão; hachura quando o apoio não é informado), barras
+ * com GANCHOS desenhados
  * (pernas verticais) e rótulos "N{i} {n} φ {mm} C={cm}" casados com o quadro
  * de ferros, TODOS os estribos na distribuição real, corte da seção ao lado,
  * cotas dos vãos e QUADRO DE FERROS por posição (φ, quant., C unit./total, kg).
@@ -13,6 +15,7 @@ import type { BeamDetailSpan, RebarItem } from '../analysis/types'
 import { NEG_EDGE_EMBED } from '../design/detailing'
 import type { Drawing, DrawingPrimitive } from './types'
 import { boundsOfPrimitives } from './formwork'
+import type { BeamSupportMark } from './beamSupports'
 
 /** φ em m → rótulo em mm: "5", "12,5" */
 function mmTxt(phi: number): string {
@@ -31,6 +34,11 @@ export function buildBeamDetailDrawing(
   spans: BeamDetailSpan[],
   sectionScale?: number,
   steelItems?: RebarItem[],
+  /**
+   * apoio em cada divisa de vão (nº de vãos + 1; null = sem apoio ali).
+   * Ausente = não se sabe: todas as divisas levam a hachura genérica.
+   */
+  supports?: (BeamSupportMark | null)[],
 ): Drawing {
   const k = sectionScale ?? 2
   const prims: DrawingPrimitive[] = []
@@ -51,15 +59,86 @@ export function buildBeamDetailDrawing(
   })
   const totalL = cursor
 
-  // ---- apoios: hachuras diagonais curtas sob a viga nas divisas de vão ----
-  const support = (x: number): void => {
+  // ---- apoios nas divisas de vão ----
+  /** hachuras diagonais curtas sob a viga: apoio sem identificação */
+  const hatch = (x: number): void => {
     for (let i = 0; i < 4; i++) {
       const xi = x - 0.21 + i * 0.14
       prims.push({ kind: 'line', x1: xi, y1: -0.32, x2: xi + 0.14, y2: -0.06, layer: 'CONTORNO' })
     }
   }
-  support(segs[0].x0)
-  for (const seg of segs) support(seg.x1)
+  /** balão com o nome do apoio, acima de tudo, e a linha de eixo até ele */
+  const BALLOON_R = 0.17
+  const balloon = (x: number, name: string, yFrom: number, hBeam: number): void => {
+    const cy = hBeam + 1.05
+    prims.push({ kind: 'line', x1: x, y1: yFrom, x2: x, y2: cy - BALLOON_R, layer: 'EIXOS', dashed: true })
+    prims.push({ kind: 'circle', cx: x, cy, r: BALLOON_R, layer: 'EIXOS' })
+    prims.push({
+      kind: 'text',
+      x,
+      y: cy - 0.045,
+      text: name,
+      height: name.length > 3 ? 0.085 : 0.11,
+      layer: 'EIXOS',
+      align: 'center',
+    })
+  }
+  const STUB = 0.34 // trecho do pilar desenhado abaixo (ou acima) da viga
+  const support = (x: number, mark: BeamSupportMark | null | undefined, hBeam: number): void => {
+    if (mark === undefined) return hatch(x)
+    if (mark === null) return
+    const w = Math.max(mark.width, 0.08)
+    const x0 = x - w / 2
+    const x1 = x + w / 2
+    /** faces do pilar entre y0 (junto à viga) e y1, com a linha de corte na ponta */
+    const stub = (y0: number, y1: number): void => {
+      prims.push({ kind: 'line', x1: x0, y1: y0, x2: x0, y2: y1, layer: 'PILARES' })
+      prims.push({ kind: 'line', x1, y1: y0, x2: x1, y2: y1, layer: 'PILARES' })
+      // linha de interrupção (o pilar continua): passa um pouco das faces, com o dente no meio
+      const e = 0.05
+      const d = 0.04 * Math.sign(y1 - y0)
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: x0 - e, y: y1 },
+          { x: x - 0.035, y: y1 },
+          { x: x - 0.012, y: y1 + d },
+          { x: x + 0.012, y: y1 - d },
+          { x: x + 0.035, y: y1 },
+          { x: x1 + e, y: y1 },
+        ],
+        closed: false,
+        layer: 'PILARES',
+      })
+    }
+    if (mark.kind === 'pilar') {
+      stub(0, -STUB)
+      balloon(x, mark.name, -STUB, hBeam)
+    } else if (mark.kind === 'pilar-nasce') {
+      // pilar que nasce na viga: desenhado acima dela
+      stub(hBeam, hBeam + STUB)
+      balloon(x, mark.name, hBeam + STUB, hBeam)
+    } else {
+      // viga de apoio: a seção dela em corte, com o topo no topo desta viga
+      const hs = mark.depth ?? hBeam
+      prims.push({
+        kind: 'polyline',
+        points: [
+          { x: x0, y: hBeam },
+          { x: x1, y: hBeam },
+          { x: x1, y: hBeam - hs },
+          { x: x0, y: hBeam - hs },
+        ],
+        closed: true,
+        layer: 'VIGAS',
+        dashed: true,
+      })
+      balloon(x, mark.name, hBeam, hBeam)
+    }
+  }
+  const markAt = (i: number): BeamSupportMark | null | undefined => (supports ? (supports[i] ?? null) : undefined)
+  support(segs[0].x0, markAt(0), segs[0].s.section.h)
+  segs.forEach((seg, i) => support(seg.x1, markAt(i + 1), Math.max(seg.s.section.h, segs[i + 1]?.s.section.h ?? 0)))
 
   // numeração das posições: usa a do detalhamento (casa com o quadro de
   // ferros); dados fabricados sem `pos` caem na sequência local

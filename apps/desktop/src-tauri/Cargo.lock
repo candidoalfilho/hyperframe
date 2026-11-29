@@ -1448,7 +1448,7 @@ dependencies = [
 
 [[package]]
 name = "hyperframe"
-version = "0.2.65"
+version = "0.2.66"
 dependencies = [
  "serde",
  "serde_json",

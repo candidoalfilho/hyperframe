@@ -235,6 +235,10 @@ export function analyze(project: Project): AnalysisResults {
   const stairDesign = runStairDesign(project)
   const tankDesign = runTankDesign(project)
   const fire = runFireCheck(project, beamDesign, columnDesign, slabDesign)
+  // isenção ou redução de TRRF sem o registro que a sustenta (issue #31)
+  for (const n of fire.notes) {
+    if (n.startsWith('ATENÇÃO: ')) model.warnings.push(`Incêndio — ${n.slice('ATENÇÃO: '.length)}`)
+  }
   const detailing = runDetailing(project, beamDesign, columnDesign, beamService)
   // armadura EDITADA que deixou de atender com os esforços desta análise
   for (const c of detailing.checks?.beams ?? []) {

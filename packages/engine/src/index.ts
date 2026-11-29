@@ -218,7 +218,9 @@ export {
   type PileCapResult,
 } from './nbr/nbr6118/pileCaps'
 export {
+  OCCUPANCY_LABEL,
   requiredTRRF,
+  trrfHeightClass,
   checkBeamFire,
   checkSlabFire,
   checkColumnFire,
@@ -365,6 +367,7 @@ export { PdfDoc, encodePdfText, textWidth, wrapText, transliterate, A4 } from '.
 
 export { buildFormworkDrawing } from './drawing/formwork'
 export { buildBeamDetailDrawing } from './drawing/beamDetail'
+export { beamSupportMarks, type BeamSupportMark } from './drawing/beamSupports'
 export { buildColumnDetailDrawing } from './drawing/columnDetail'
 export { buildColumnElevationDrawing } from './drawing/columnElevation'
 export { buildSectionCutDrawing, type SectionCutOptions } from './drawing/sectionCut'
@@ -406,3 +409,4 @@ export {
   type RebarCategory,
   type RebarGroup3D,
 } from './design/rebar3d'
+export { estimatedBuiltArea, runFireCheck } from './design/fireRun'

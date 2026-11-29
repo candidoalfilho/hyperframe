@@ -3,19 +3,19 @@ import {
   CITY_V0_PRESETS,
   CONCRETE_CLASSES,
   COVER_BY_CAA,
-  OCCUPANCY_OPTIONS,
+  estimatedBuiltArea,
   PILE_PRESETS,
   PSI_PRESETS,
   SOIL_PRESETS,
   requiredTRRF,
+  trrfHeightClass,
   type Aggregate,
   type CAA,
-  type OccupancyGroup,
-  type TRRF,
   type WindParams,
 } from '@hyperframe/engine'
 import { useStore } from '../store'
 import { NumberField, OptionalNumberField } from './NumberField'
+import FireSettings from './FireSettings'
 import { cm, fmt } from './format'
 import { IconClose, IconTrash } from '../components/Icons'
 import type { PileKind, SeismicParams, SoilKind, SoilLayerSPT } from '@hyperframe/engine'
@@ -1079,61 +1079,15 @@ export default function SettingsModal() {
               />
               Verificar estrutura em situação de incêndio (método tabular/analítico)
             </label>
-            <div style={{ opacity: st.fire.enabled ? 1 : 0.5 }}>
-              <div className="field-row">
-                <div className="field">
-                  <label className="label">Ocupação (NBR 14432 tab. A.1)</label>
-                  <select
-                    className="select"
-                    style={{ width: '100%' }}
-                    disabled={!st.fire.enabled}
-                    value={st.fire.occupancy}
-                    onChange={(e) =>
-                      updateSettings({
-                        fire: { ...st.fire, occupancy: e.target.value as OccupancyGroup },
-                      })
-                    }
-                  >
-                    {OCCUPANCY_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label className="label">TRRF</label>
-                  <select
-                    className="select"
-                    style={{ width: '100%' }}
-                    disabled={!st.fire.enabled}
-                    value={String(st.fire.trrf)}
-                    onChange={(e) => {
-                      const v = e.target.value
-                      updateSettings({
-                        fire: {
-                          ...st.fire,
-                          trrf: v === 'auto' ? 'auto' : (Number(v) as TRRF),
-                        },
-                      })
-                    }}
-                  >
-                    <option value="auto">
-                      Automático (grupo + altura) — hoje: {trrfAuto} min
-                    </option>
-                    {[30, 60, 90, 120, 180].map((t) => (
-                      <option key={t} value={String(t)}>
-                        {t} min
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <Note>
-                TRRF sugerido pela tab. A.1 — confirme divisão de ocupação, isenções e exigências
-                da IT do Corpo de Bombeiros local.
-              </Note>
-            </div>
+            <FireSettings
+              fire={st.fire}
+              trrfSuggested={trrfAuto}
+              heightClass={trrfHeightClass(buildingHeight)}
+              buildingHeight={buildingHeight}
+              stories={project.levels.filter((l) => l.planId).length}
+              estimatedArea={estimatedBuiltArea(project)}
+              onChange={(fire) => updateSettings({ fire })}
+            />
           </Section>
 
           {/* ------------------------------------------------ análise */}
