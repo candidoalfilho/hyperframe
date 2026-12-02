@@ -8,7 +8,10 @@ export {
   assignSlabLoads,
   slabLoadG,
   slabLoadLength,
+  sampleSlabLoad,
+  slabLoadArea,
   slabLoadTotal,
+  slabLoadUnit,
 } from './analysis/slabLoads'
 
 export {
@@ -410,3 +413,4 @@ export {
   type RebarGroup3D,
 } from './design/rebar3d'
 export { estimatedBuiltArea, runFireCheck } from './design/fireRun'
+export { beamPlanOutlines, type OutlineSeg } from './geometry/beamOutline'

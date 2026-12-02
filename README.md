@@ -5,7 +5,7 @@ macOS + Windows (Tauri) e navegador. Alternativa moderna e aberta aos softwares
 estruturais tradicionais do mercado — **100% open source**, com binários por
 sistema e código-fonte no site.
 
-![status](https://img.shields.io/badge/vers%C3%A3o-0.2.66-orange) ![tests](https://img.shields.io/badge/testes-900%20passando-brightgreen)
+![status](https://img.shields.io/badge/vers%C3%A3o-0.2.67-orange) ![tests](https://img.shields.io/badge/testes-937%20passando-brightgreen)
 
 ## O que já faz (v0.2.52)
 
@@ -70,7 +70,7 @@ sistema e código-fonte no site.
   de fundações** (locação, contornos, estacas, eixo das alavancas e resumo),
   **detalhamento de fundações** (armaduras da sapata/bloco + quadro das VAs) e **planta
   de cargas** (reações
-  características por pilar), **MURO DE ARRIMO** (empuxo de Rankine, tombamento/deslizamento FS ≥ 1,5, tensões na base, fuste e talão dimensionados com notas de drenagem), **RADIER rígido** (pressão linear pela resultante, punção §19.5 por pilar, flexão por faixas com malha dupla), **baldrames sobre apoio elástico de Winkler** (ks manual,
+  características por pilar), **MURO DE ARRIMO** (por enquanto só no motor de cálculo, sem tela no app: empuxo de Rankine, tombamento/deslizamento FS ≥ 1,5, tensões na base, fuste e talão dimensionados com notas de drenagem), **RADIER rígido** (pressão linear pela resultante, punção §19.5 por pilar, flexão por faixas com malha dupla), **baldrames sobre apoio elástico de Winkler** (ks manual,
   da sondagem ou 120·σadm; pressão no solo × σadm)
 - **ALVENARIA ESTRUTURAL (NBR 16868-1:2020) — Fase 1**: parede estrutural como
   ELEMENTO (ferramenta própria no editor, bloco de concreto/cerâmico 14/19, fpk de

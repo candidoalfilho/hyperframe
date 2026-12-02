@@ -1,17 +1,19 @@
 import { memo, type ReactElement } from 'react'
-import type { Beam } from '@hyperframe/engine'
+import type { Beam, OutlineSeg } from '@hyperframe/engine'
 import { sectionLabel } from '../format'
 
 interface Props {
   beams: Beam[]
+  /** contorno de cada viga com os encontros fechados (beamPlanOutlines), m */
+  outlines: Map<string, OutlineSeg[]>
   k: number
   showNames: boolean
   selectedId: string | null
   hoveredId: string | null
 }
 
-/** vigas: contorno duplo ±bw/2 + linha de centro tracejada + rótulo rotacionado */
-export default memo(function BeamsLayer({ beams, k, showNames, selectedId, hoveredId }: Props) {
+/** vigas: contorno (cantos e encontros fechados) + linha de centro tracejada + rótulo rotacionado */
+export default memo(function BeamsLayer({ beams, outlines, k, showNames, selectedId, hoveredId }: Props) {
   const withNames = showNames && k >= 8
   return (
     <g>
@@ -19,6 +21,7 @@ export default memo(function BeamsLayer({ beams, k, showNames, selectedId, hover
         <BeamGlyph
           key={b.id}
           beam={b}
+          outline={outlines.get(b.id)}
           k={k}
           showName={withNames}
           sel={b.id === selectedId}
@@ -31,12 +34,14 @@ export default memo(function BeamsLayer({ beams, k, showNames, selectedId, hover
 
 function BeamGlyph({
   beam,
+  outline,
   k,
   showName,
   sel,
   hov,
 }: {
   beam: Beam
+  outline?: OutlineSeg[]
   k: number
   showName: boolean
   sel: boolean
@@ -82,8 +87,13 @@ function BeamGlyph({
             strokeLinecap="round"
           />
         )}
-        <line x1={ax + nx} y1={ay + ny} x2={cx + nx} y2={cy + ny} stroke={edge} strokeWidth={edgeW} />
-        <line x1={ax - nx} y1={ay - ny} x2={cx - nx} y2={cy - ny} stroke={edge} strokeWidth={edgeW} />
+        {/* sem o contorno calculado (não deveria acontecer): as duas faces, de eixo a eixo */}
+        {!outline && (
+          <>
+            <line x1={ax + nx} y1={ay + ny} x2={cx + nx} y2={cy + ny} stroke={edge} strokeWidth={edgeW} />
+            <line x1={ax - nx} y1={ay - ny} x2={cx - nx} y2={cy - ny} stroke={edge} strokeWidth={edgeW} />
+          </>
+        )}
         <line x1={ax} y1={ay} x2={cx} y2={cy} stroke={center} strokeWidth={1} strokeDasharray="4 2" />
       </g>,
     )
@@ -160,6 +170,19 @@ function BeamGlyph({
   return (
     <g>
       {parts}
+      {outline?.map(([x1, y1, x2, y2], i) => (
+        <line
+          key={`o${i}`}
+          data-testid="beam-face"
+          x1={x1 * k}
+          y1={-y1 * k}
+          x2={x2 * k}
+          y2={-y2 * k}
+          stroke={edge}
+          strokeWidth={edgeW}
+          strokeLinecap="square"
+        />
+      ))}
       {openings}
       {label}
     </g>

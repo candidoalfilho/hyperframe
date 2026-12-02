@@ -805,6 +805,42 @@
   mecanismo do ⌘+/⌘−) — projetor/meetup
 - [x] Nada de cálculo tocado — 482 testes seguem passando; typecheck ok
 
+## v0.2.67 — Issue #32 (1ª parte): encontros de vigas fechados e cargas por área em lajes
+
+> No editor e na planta de forma, o canto entre duas vigas ficava aberto por
+> fora e riscado por dentro. E não havia como pôr uma carga distribuída só
+> numa parte da laje.
+
+**Encontros de vigas (editor e planta de forma)**
+- [x] **Canto em L** completo: as faces de fora se encontram na quina de fora e
+  as de dentro param na quina de dentro
+- [x] **T**: a viga que chega para na face da que passa, e essa face abre na
+  largura dela; **cruzamento** sem linhas dentro do nó
+- [x] **Encontro oblíquo**: a ponta é aparada rente à face da outra viga
+- [x] A viga **para na face do pilar** (antes as faces passavam por dentro dele)
+- [x] Ponta livre (balanço) ganha o topo; mudança de seção por trecho fica marcada
+
+**Carga por área em lajes (ferramenta "Carga na laje", tecla C)**
+- [x] **Região retangular** (dois cantos), **região poligonal** (vértices +
+  Enter) e **laje inteira** (um clique dentro da laje), em kN/m²
+- [x] **Permanente e variável** separadas; nome e descrição
+- [x] Região preenchida na planta, com o nome e a pressão; seleção pela borda;
+  mover arrastando; vértices editáveis no inspetor (acrescentar e remover)
+- [x] **Entra na análise**: a carga é repartida pelos apoios da laje pela
+  grelha (alavanca nas unidirecionais) e chega às vigas onde ocorre; os
+  momentos, a armadura e a flecha da laje acompanham
+- [x] Região sobre duas lajes carrega as duas; a parte fora de laje ou sobre
+  abertura não é aplicada, e a análise avisa
+- [x] Memorial: a carga entra na tabela de cargas sobre laje com a região, a
+  pressão e a resultante
+
+**Fora desta versão (continua na #32)**
+- [ ] Muro de arrimo com tela (o cálculo existe no motor) e pressão de água
+- [ ] Pilares inclinados
+- [ ] Detalhamento das armaduras no nó viga–pilar (na #25)
+- [ ] Desenhar a região poligonal arrastando os vértices na planta
+- [ ] Outros casos de carregamento além de G e Q; cargas nas pranchas (#17)
+
 ## v0.2.66 — Issue #31: TRRF automático, manual ou isento; pilares de apoio no detalhe da viga
 
 > A verificação de incêndio só conhecia "TRRF da tabela" ou um valor fixo: uma

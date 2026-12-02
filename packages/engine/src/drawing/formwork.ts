@@ -9,6 +9,7 @@
  * gerador DXF.
  */
 
+import { beamPlanOutlines, offsetPolyline } from '../geometry/beamOutline'
 import type { DimCategory, Project, Vec2 } from '../model/types'
 import type { Drawing, DrawingPrimitive } from './types'
 import { polygonCentroid } from '../geometry/geometry'
@@ -109,43 +110,8 @@ export function boundsOfPrimitives(
   }
 }
 
-/**
- * Offset paralelo de polilinha aberta com junta em meia-esquadria.
- * d > 0 desloca para a esquerda do sentido de percurso (normal +90°).
- */
-export function offsetPolyline(pts: Vec2[], d: number): Vec2[] {
-  if (pts.length < 2) return pts.map((p) => ({ ...p }))
-  // normais unitárias por segmento (direção girada +90°)
-  const ns: Vec2[] = []
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const dx = pts[i + 1].x - pts[i].x
-    const dy = pts[i + 1].y - pts[i].y
-    const l = Math.hypot(dx, dy) || 1
-    ns.push({ x: -dy / l, y: dx / l })
-  }
-  const out: Vec2[] = [{ x: pts[0].x + ns[0].x * d, y: pts[0].y + ns[0].y * d }]
-  for (let i = 1; i + 1 < pts.length; i++) {
-    const na = ns[i - 1]
-    const nb = ns[i]
-    let mx = na.x + nb.x
-    let my = na.y + nb.y
-    const ml = Math.hypot(mx, my)
-    if (ml < 1e-9) {
-      mx = na.x
-      my = na.y
-    } else {
-      mx /= ml
-      my /= ml
-    }
-    // fator de esquadria d/cos(θ/2), limitado p/ ângulos muito fechados
-    const cos = Math.max(0.25, mx * na.x + my * na.y)
-    out.push({ x: pts[i].x + (mx * d) / cos, y: pts[i].y + (my * d) / cos })
-  }
-  const nl = ns[ns.length - 1]
-  const pl = pts[pts.length - 1]
-  out.push({ x: pl.x + nl.x * d, y: pl.y + nl.y * d })
-  return out
-}
+// offset paralelo com esquadria: vive em geometry/beamOutline (usado também no contorno das vigas)
+export { offsetPolyline }
 
 // ---------------------------------------------------------------------------
 // planta de forma
@@ -340,7 +306,8 @@ export function buildFormworkDrawing(
     })
   }
 
-  // ---- vigas: contorno duplo ±bw/2 + eixo tracejado + nome no 1º trecho ----
+  // ---- vigas: contorno + eixo tracejado + nome no 1º trecho ----
+  const outlines = beamPlanOutlines(plan.beams, project.columns.map((c) => columnFootprint(c)))
   for (const b of plan.beams) {
     // remove vértices repetidos p/ não degenerar o offset
     const path: Vec2[] = []
@@ -355,18 +322,10 @@ export function buildFormworkDrawing(
     }
     if (path.length < 2) continue
     const hasOverrides = (b.segmentSections ?? []).some((s) => s != null)
-    if (!hasOverrides) {
-      const half = b.section.bw / 2
-      prims.push({ kind: 'polyline', points: offsetPolyline(path, half), layer: 'VIGAS' })
-      prims.push({ kind: 'polyline', points: offsetPolyline(path, -half), layer: 'VIGAS' })
-    } else {
-      // seção variável: contorno por trecho (sem esquadria entre larguras diferentes)
-      for (let i = 0; i + 1 < path.length; i++) {
-        const sec = b.segmentSections?.[segOf[i]] ?? b.section
-        const seg = [path[i], path[i + 1]]
-        prims.push({ kind: 'polyline', points: offsetPolyline(seg, sec.bw / 2), layer: 'VIGAS' })
-        prims.push({ kind: 'polyline', points: offsetPolyline(seg, -sec.bw / 2), layer: 'VIGAS' })
-      }
+    // contorno com os encontros fechados: cantos completos, sem linhas dentro
+    // dos nós, e a viga parando na face do pilar (issue #32)
+    for (const [x1, y1, x2, y2] of outlines.get(b.id) ?? []) {
+      prims.push({ kind: 'line', x1, y1, x2, y2, layer: 'VIGAS' })
     }
     prims.push({
       kind: 'polyline',

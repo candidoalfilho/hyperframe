@@ -340,14 +340,17 @@ export interface MasonryWall {
 export interface SlabLoad {
   id: string
   name: string
-  kind: 'point' | 'line'
-  /** ponto de aplicação (pontual) ou início da linha */
+  /** pontual, linear ou distribuída numa região da laje (`polygon`) */
+  kind: 'point' | 'line' | 'area'
+  /** ponto de aplicação (pontual), início da linha ou 1º vértice da região */
   a: Vec2
   /** fim da linha (kind 'line') */
   b?: Vec2
-  /** permanente: kN (pontual) ou kN/m (linear) */
+  /** contorno da região carregada (kind 'area'), ≥ 3 vértices, m */
+  polygon?: Vec2[]
+  /** permanente: kN (pontual), kN/m (linear) ou kN/m² (área) */
   g: number
-  /** variável: kN (pontual) ou kN/m (linear) */
+  /** variável: kN (pontual), kN/m (linear) ou kN/m² (área) */
   q: number
   /** área carregada da carga pontual, lados em X e Y, m (padrão 0,20 × 0,20) */
   size?: { bx: number; by: number }

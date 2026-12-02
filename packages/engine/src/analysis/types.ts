@@ -477,7 +477,7 @@ export interface SlabConcentratedCheck {
   totalG: number
   totalQ: number
   /** parcela de cada carga que atua nesta laje, kN */
-  loads: { id: string; name: string; kind: 'point' | 'line'; g: number; q: number }[]
+  loads: { id: string; name: string; kind: 'point' | 'line' | 'area'; g: number; q: number }[]
   /** laje bidirecional: amplificação dos momentos nas direções X e Y e da flecha */
   kx?: number
   ky?: number

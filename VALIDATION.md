@@ -108,6 +108,14 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   τRd1 = 794 kPa < τSd1 = 1384 kPa ⇒ exige armadura)
 - Consistência: pilar interno à laje sem viga (laje lisa não modelada) e pilar-parede
   (b/h ≥ 5) apontados
+- Cargas por área em lajes (v0.2.67): Σ das forças = pressão × área da região (exato,
+  inclusive em L e triângulo); a carga chega inteira às reações (G e Q); região centrada
+  dá 1/4 por pilar; laje inteira com +p kN/m² dá as mesmas reações que somar p ao
+  revestimento, e os momentos da laje sobem na razão das pressões ((4+3+2)/(4+2) = 1,50);
+  região sobre duas lajes reparte 18 kN e 6 kN conforme a área em cada uma
+- Encontros de vigas (v0.2.67): perímetro do L de 5,10 × 3,10 × 0,20 m = 16,4 m; cruz de
+  braços de 2,90 m = 24,0 m; nenhum trecho de face dentro do nó nem dentro de pilar;
+  encontro a 45°: topo de 0,20/sen 45° = 0,283 m rente à face
 - TRRF (v0.2.66): tabela conferida linha a linha — grupos A a H contra a NBR 14432
   tab. A.1 e divisões I-1 a I-3 e J-1 a J-4 contra a Tabela A da NPT 008 do CBM/PR;
   classes de altura nos limites (23,00 m = P3; 23,01 m = P4); edificação isenta: todos os

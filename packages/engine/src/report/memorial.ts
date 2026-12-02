@@ -6,7 +6,7 @@
  */
 
 import { wallLoadFromCalc } from '../model/wallLoad'
-import { slabLoadG, slabLoadLength, slabLoadTotal, SLAB_LOAD_SIZE_DEFAULT } from '../analysis/slabLoads'
+import { slabLoadG, slabLoadLength, slabLoadTotal, SLAB_LOAD_SIZE_DEFAULT, slabLoadArea, slabLoadUnit } from '../analysis/slabLoads'
 import type { LatticeNegativeEnd } from '../nbr/nbr6118/latticeSlab'
 import { A4, textWidth } from './pdf'
 import { CW, Layout, MB, ML, MR, cm2, cmDim, fmt, mm } from './layout'
@@ -270,14 +270,16 @@ export function buildMemorialPdf(
         ],
         plan.slabLoads!.map((l) => {
           const tot = slabLoadTotal(l)
-          const unit = l.kind === 'line' ? ' kN/m' : ' kN'
+          const unit = ` ${slabLoadUnit(l)}`
           const size = l.size ?? SLAB_LOAD_SIZE_DEFAULT
           return [
             l.name,
-            l.kind === 'line' ? 'linear' : 'pontual',
-            l.kind === 'line' && l.b
-              ? `(${fmt(l.a.x, 2)}; ${fmt(l.a.y, 2)}) – (${fmt(l.b.x, 2)}; ${fmt(l.b.y, 2)}) · ${fmt(slabLoadLength(l), 2)} m`
-              : `(${fmt(l.a.x, 2)}; ${fmt(l.a.y, 2)}) · ${fmt(size.bx * 100, 0)}×${fmt(size.by * 100, 0)} cm`,
+            l.kind === 'line' ? 'linear' : l.kind === 'area' ? 'por área' : 'pontual',
+            l.kind === 'area' && l.polygon
+              ? `região de ${fmt(slabLoadArea(l), 2)} m² (${l.polygon.length} vértices), a partir de (${fmt(l.a.x, 2)}; ${fmt(l.a.y, 2)})`
+              : l.kind === 'line' && l.b
+                ? `(${fmt(l.a.x, 2)}; ${fmt(l.a.y, 2)}) – (${fmt(l.b.x, 2)}; ${fmt(l.b.y, 2)}) · ${fmt(slabLoadLength(l), 2)} m`
+                : `(${fmt(l.a.x, 2)}; ${fmt(l.a.y, 2)}) · ${fmt(size.bx * 100, 0)}×${fmt(size.by * 100, 0)} cm`,
             fmt(slabLoadG(l), 2) + unit,
             fmt(l.q, 2) + unit,
             fmt(tot.g + tot.q, 1),

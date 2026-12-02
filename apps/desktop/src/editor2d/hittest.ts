@@ -119,7 +119,12 @@ export function hitTest(p: Vec2, ctx: HitContext): ElementRef | null {
     let best: SlabLoad | null = null
     let bestD = tol
     for (const l of ctx.slabLoads ?? []) {
-      const d = l.b ? projectOnSegment(p, l.a, l.b).d : Math.hypot(p.x - l.a.x, p.y - l.a.y)
+      // carga por área: pega pela borda da região (o miolo continua livre p/ a laje de baixo)
+      const d = l.polygon
+        ? Math.min(...l.polygon.map((v, i) => projectOnSegment(p, v, l.polygon![(i + 1) % l.polygon!.length]).d))
+        : l.b
+          ? projectOnSegment(p, l.a, l.b).d
+          : Math.hypot(p.x - l.a.x, p.y - l.a.y)
       if (d <= bestD) {
         best = l
         bestD = d
@@ -235,8 +240,12 @@ export function marqueeHits(r: WorldRect, crossing: boolean, ctx: HitContext): E
       if (rg.polygon.every((p) => inRect(p, r))) out.push({ kind: 'loadRegion', id: rg.id })
     }
     for (const l of ctx.slabLoads ?? []) {
-      const full = inRect(l.a, r) && (!l.b || inRect(l.b, r))
-      const touch = crossing && !!l.b && segHitsRect(l.a, l.b, r)
+      const full = l.polygon ? l.polygon.every((v) => inRect(v, r)) : inRect(l.a, r) && (!l.b || inRect(l.b, r))
+      const touch =
+        crossing &&
+        (l.polygon
+          ? l.polygon.some((v, i) => segHitsRect(v, l.polygon![(i + 1) % l.polygon!.length], r))
+          : !!l.b && segHitsRect(l.a, l.b, r))
       if (full || touch) out.push({ kind: 'slabLoad', id: l.id })
     }
   }

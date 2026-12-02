@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { columnFootprint, type ColumnSection, dist, type Vec2 } from '@hyperframe/engine'
-import type { Tool } from '../../store'
+import type { SlabLoadToolKind, Tool } from '../../store'
 import { centerFromAnchor, type ColumnAnchor } from '../../store/align'
 import type { SnapKind } from '../snap'
 import { fmt } from '../format'
@@ -18,6 +18,8 @@ interface Props {
   columnSection: ColumnSection
   columnRotation: 0 | 90 | 180 | 270
   columnAnchor: ColumnAnchor
+  /** modo da ferramenta de carga na laje (retângulo e polígono têm prévia de área) */
+  slabLoadKind?: SlabLoadToolKind
 }
 
 /** pré-visualizações das ferramentas: fantasma do pilar, polilinha da viga/região, marcador de snap */
@@ -29,6 +31,7 @@ export default function PreviewLayer({
   columnSection,
   columnRotation,
   columnAnchor,
+  slabLoadKind,
 }: Props) {
   if (!cursor && chain.length === 0) return null
   const parts: ReactElement[] = []
@@ -69,8 +72,27 @@ export default function PreviewLayer({
     }
   }
 
-  if (tool === 'beam' || tool === 'region' || tool === 'mwall' || tool === 'slabload') {
-    const isRegion = tool === 'region'
+  // carga por área em retângulo: o retângulo entre o 1º canto e o cursor
+  if (tool === 'slabload' && slabLoadKind === 'rect' && chain.length === 1 && cursor) {
+    const a = chain[0]
+    const b = cursor.point
+    const x = Math.min(a.x, b.x) * k
+    const y = -Math.max(a.y, b.y) * k
+    const w = Math.abs(b.x - a.x)
+    const h = Math.abs(b.y - a.y)
+    parts.push(
+      <g key="rect">
+        <rect x={x} y={y} width={w * k} height={h * k} fill="rgba(224,90,156,0.12)" stroke="var(--accent)" strokeWidth={1.4} strokeDasharray="6 4" />
+        <text x={x + (w * k) / 2} y={y - 6} textAnchor="middle" fontSize={10} fontFamily="var(--mono)" fill="var(--accent)">
+          {fmt(w)} × {fmt(h)} m · {fmt(w * h)} m²
+        </text>
+      </g>,
+    )
+  }
+
+  const isRect = tool === 'slabload' && slabLoadKind === 'rect'
+  if (!isRect && (tool === 'beam' || tool === 'region' || tool === 'mwall' || tool === 'slabload')) {
+    const isRegion = tool === 'region' || (tool === 'slabload' && slabLoadKind === 'poly')
     if (chain.length > 0) {
       const pts = chain.map((p) => `${p.x * k},${-p.y * k}`).join(' ')
       // fantasma do polígono da região (contorno atual + cursor)

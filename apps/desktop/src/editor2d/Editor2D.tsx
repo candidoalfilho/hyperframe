@@ -18,6 +18,8 @@ import {
   type Grid,
   type SlabLoad,
   type Vec2,
+  beamPlanOutlines,
+  columnFootprint,
 } from '@hyperframe/engine'
 import { selectedRefs, useActivePlan, useStore, type AiGhost } from '../store'
 import {
@@ -109,9 +111,21 @@ function applyOrtho(last: Vec2, p: Vec2, strict = false): Vec2 {
 /** arredonda ao passo de 0,05 m */
 const r05 = (v: number) => Math.round(v / 0.05) * 0.05
 
-/** traço-fantasma de uma carga sobre laje (a pontual vira uma cruz curta) */
+/** traço-fantasma de uma carga sobre laje (a pontual vira uma cruz curta; a por área, o contorno) */
 const slabLoadGhost = (l: SlabLoad): Vec2[] =>
-  l.b ? [{ ...l.a }, { ...l.b }] : [{ x: l.a.x - 0.12, y: l.a.y }, { x: l.a.x + 0.12, y: l.a.y }]
+  l.polygon
+    ? [...l.polygon.map((p) => ({ ...p })), { ...l.polygon[0] }]
+    : l.b
+      ? [{ ...l.a }, { ...l.b }]
+      : [{ x: l.a.x - 0.12, y: l.a.y }, { x: l.a.x + 0.12, y: l.a.y }]
+
+/** retângulo de cantos opostos a e b */
+const rectOf = (a: Vec2, b: Vec2): Vec2[] => [
+  { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) },
+  { x: Math.max(a.x, b.x), y: Math.min(a.y, b.y) },
+  { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) },
+  { x: Math.min(a.x, b.x), y: Math.max(a.y, b.y) },
+]
 
 /** estado de um arrasto de elemento (ferramenta selecionar) */
 interface DragState {
@@ -162,6 +176,11 @@ export default function Editor2D() {
       .findIndex((l) => l.id === s.activeLevelId),
   )
   const plan = useActivePlan()
+  // contorno das vigas com os encontros fechados; os pilares escondem o que passa por dentro
+  const beamOutlines = useMemo(
+    () => beamPlanOutlines(plan?.beams ?? [], columns.map((c) => columnFootprint(c))),
+    [plan?.beams, columns],
+  )
   const tool = useStore((s) => s.tool)
   const display = useStore((s) => s.display)
   const selection = useStore((s) => s.selection)
@@ -314,6 +333,15 @@ export default function Editor2D() {
       if (c.length >= 2) setMeasureDone(true)
       else setChain([])
     } else if (t === 'slabload') {
+      // região poligonal: Enter/duplo-clique fecha o contorno
+      const st = useStore.getState()
+      if ((st.defaults.slabLoadKind ?? 'point') === 'poly' && c.length > 0) {
+        if (c.length < 3) {
+          showToast('A região precisa de pelo menos 3 pontos')
+          return
+        }
+        if (!st.addSlabAreaLoad(c)) showToast('Região sem área')
+      }
       setChain([])
     } else if (t === 'dim') {
       // pontos concluídos: falta posicionar a linha de cota
@@ -572,14 +600,33 @@ export default function Editor2D() {
       case 'slabload': {
         if (!plan) break
         const pt = effectiveCursor(raw, e.altKey).point
-        if ((st.defaults.slabLoadKind ?? 'point') === 'point') {
+        const mode = st.defaults.slabLoadKind ?? 'point'
+        if (mode === 'point') {
           st.addSlabLoad([pt])
           break
         }
-        // linear: 1º clique marca o início, 2º cria a carga
+        if (mode === 'slab') {
+          // laje inteira: o clique escolhe a laje (posição crua, sem snap)
+          if (!st.addSlabLoadOnSlab(raw)) showToast('Clique dentro de uma laje')
+          break
+        }
+        if (mode === 'poly') {
+          // região poligonal: cada clique é um vértice; Enter/duplo-clique fecha
+          setChain((c) => {
+            const last = c[c.length - 1]
+            return last && dist(last, pt) < 1e-6 ? c : [...c, pt]
+          })
+          break
+        }
+        // linear e retângulo: 1º clique marca o início, 2º cria a carga
         const c0 = chainRef.current[0]
         if (!c0) setChain([pt])
-        else if (dist(c0, pt) > 0.05) {
+        else if (mode === 'rect') {
+          if (Math.abs(pt.x - c0.x) > 0.05 && Math.abs(pt.y - c0.y) > 0.05) {
+            st.addSlabAreaLoad(rectOf(c0, pt))
+            setChain([])
+          }
+        } else if (dist(c0, pt) > 0.05) {
           st.addSlabLoad([c0, pt])
           setChain([])
         }
@@ -926,6 +973,7 @@ export default function Editor2D() {
           {plan && (
             <BeamsLayer
               beams={plan.beams}
+              outlines={beamOutlines}
               k={vp.k}
               showNames={display.showNames}
               selectedId={selBeam}
@@ -1021,6 +1069,7 @@ export default function Editor2D() {
             columnSection={defaults.columnSection}
             columnRotation={defaults.columnRotation}
             columnAnchor={defaults.columnAnchor ?? 'c'}
+            slabLoadKind={defaults.slabLoadKind ?? 'point'}
           />
           {aiGhost && <GhostLayer ghost={aiGhost} k={vp.k} />}
           {dragGhosts.map((g, i) => (
