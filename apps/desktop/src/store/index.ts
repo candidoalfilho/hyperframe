@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { temporal } from 'zundo'
 import {
+  polygonArea,
   createSampleProject,
   createEmptyProject,
   arrangeSheet,
@@ -120,6 +121,9 @@ export interface DisplayOptions {
   showSlabs: boolean
 }
 
+/** modos da ferramenta "Carga na laje" */
+export type SlabLoadToolKind = 'point' | 'line' | 'rect' | 'poly' | 'slab'
+
 export interface D3Options {
   showSlabs: boolean
   /** sólidos das fundações (sapatas/blocos/estacas/tubulões) sob o térreo */
@@ -158,7 +162,8 @@ export interface ElementDefaults {
   wallLabel: string
   regionKind: 'escada' | 'reservatorio' | 'generica' | 'furo'
   /** carga sobre laje a inserir: pontual (1 clique) ou linear (2 cliques) */
-  slabLoadKind?: 'point' | 'line'
+  /** pontual, linear, ou por área: retângulo (2 cliques), polígono (cliques + Enter) ou a laje inteira (1 clique) */
+  slabLoadKind?: SlabLoadToolKind
   /** valores iniciais: kN (pontual) / kN/m (linear) */
   slabLoadG?: number
   slabLoadQ?: number
@@ -341,6 +346,13 @@ export interface HFState {
    * Usa o tipo e os valores de `defaults`.
    */
   addSlabLoad: (pts: Vec2[]) => void
+  /**
+   * Carga distribuída por área (kN/m²) numa região da planta ativa. Devolve
+   * false se a região é degenerada (menos de 3 vértices ou área nula).
+   */
+  addSlabAreaLoad: (polygon: Vec2[]) => boolean
+  /** carga por área sobre a laje inteira que contém o ponto; false = não há laje ali */
+  addSlabLoadOnSlab: (p: Vec2) => boolean
   updateSlabLoad: (id: string, patch: Partial<Omit<SlabLoad, 'id'>>) => void
   moveSlabLoad: (id: string, delta: Vec2) => void
   /**
@@ -1188,6 +1200,42 @@ export const useStore = create<HFState>()(
           multi: [],
         })
       },
+      addSlabAreaLoad: (polygon) => {
+        const s = get()
+        const plan = activePlanOf(s.project, s.activeLevelId)
+        if (!plan || polygon.length < 3 || Math.abs(polygonArea(polygon)) < 0.01) return false
+        const used = new Set((plan.slabLoads ?? []).map((l) => l.name))
+        let n = 1
+        while (used.has(`CA${n}`)) n++
+        const poly = polygon.map((p) => ({ x: p.x, y: p.y }))
+        const load: SlabLoad = {
+          id: uid('sl'),
+          name: `CA${n}`,
+          kind: 'area',
+          a: poly[0],
+          polygon: poly,
+          g: s.defaults.slabLoadG ?? 2,
+          q: s.defaults.slabLoadQ ?? 0,
+        }
+        set({
+          project: withPlan(s.project, plan.id, (pl) => ({
+            ...pl,
+            slabLoads: [...(pl.slabLoads ?? []), load],
+          })),
+          dirty: true,
+          results: null,
+          analysisStatus: 'idle',
+          selection: { kind: 'slabLoad', id: load.id },
+          multi: [],
+        })
+        return true
+      },
+      addSlabLoadOnSlab: (p) => {
+        const s = get()
+        const plan = activePlanOf(s.project, s.activeLevelId)
+        const slab = plan?.slabs.find((sl) => pointInPolygon(p, sl.polygon))
+        return slab ? get().addSlabAreaLoad(slab.polygon) : false
+      },
       updateSlabLoad: (id, patch) => {
         const s = get()
         const plan = s.project.plans.find((pl) => pl.slabLoads?.some((l) => l.id === id))
@@ -1211,7 +1259,9 @@ export const useStore = create<HFState>()(
           project: withPlan(s.project, plan.id, (pl) => ({
             ...pl,
             slabLoads: (pl.slabLoads ?? []).map((l) =>
-              l.id === id ? { ...l, a: mv(l.a), ...(l.b ? { b: mv(l.b) } : {}) } : l,
+              l.id === id
+                ? { ...l, a: mv(l.a), ...(l.b ? { b: mv(l.b) } : {}), ...(l.polygon ? { polygon: l.polygon.map(mv) } : {}) }
+                : l,
             ),
           })),
           dirty: true,

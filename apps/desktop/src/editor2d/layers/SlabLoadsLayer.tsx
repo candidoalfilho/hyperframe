@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { slabLoadG, type SlabLoad } from '@hyperframe/engine'
+import { slabLoadG, slabLoadUnit, type SlabLoad } from '@hyperframe/engine'
 import { fmt } from '../format'
 
 interface Props {
@@ -11,7 +11,8 @@ interface Props {
 
 /**
  * Cargas sobre lajes (issue #8): pontual = alvo com seta p/ baixo e valor em
- * kN; linear = traço grosso tracejado com valor em kN/m.
+ * kN; linear = traço grosso tracejado com valor em kN/m; por área (issue #32)
+ * = região preenchida com contorno tracejado e valor em kN/m².
  */
 export default memo(function SlabLoadsLayer({ loads, k, selectedId, hoveredId }: Props) {
   return (
@@ -21,9 +22,44 @@ export default memo(function SlabLoadsLayer({ loads, k, selectedId, hoveredId }:
         const hov = l.id === hoveredId && !sel
         const color = sel ? 'var(--sel)' : hov ? 'var(--blue)' : '#e05a9c'
         const g = slabLoadG(l)
-        const value = `${fmt(g + l.q, 1)} ${l.kind === 'line' ? 'kN/m' : 'kN'}`
+        const value = `${fmt(g + l.q, l.kind === 'area' ? 2 : 1)} ${slabLoadUnit(l)}`
         const ax = l.a.x * k
         const ay = -l.a.y * k
+        if (l.kind === 'area' && l.polygon && l.polygon.length >= 3) {
+          const pts = l.polygon.map((p) => `${p.x * k},${-p.y * k}`).join(' ')
+          const cx = (l.polygon.reduce((s, p) => s + p.x, 0) / l.polygon.length) * k
+          const cy = (-l.polygon.reduce((s, p) => s + p.y, 0) / l.polygon.length) * k
+          return (
+            <g key={l.id} data-testid="slab-area-load">
+              <polygon
+                points={pts}
+                fill={color}
+                fillOpacity={sel ? 0.2 : 0.11}
+                stroke={color}
+                strokeWidth={sel ? 2.2 : 1.5}
+                strokeDasharray="7 4"
+                strokeLinejoin="round"
+              />
+              {l.polygon.map((p, i) => (
+                <circle key={i} cx={p.x * k} cy={-p.y * k} r={2.4} fill={color} />
+              ))}
+              <text
+                x={cx}
+                y={cy}
+                fontSize={10.5}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fill={color}
+                stroke="var(--bg-0, #0f1218)"
+                strokeWidth={3}
+                paintOrder="stroke"
+                style={{ fontFamily: 'var(--mono)', pointerEvents: 'none' }}
+              >
+                {l.name} · {value}
+              </text>
+            </g>
+          )
+        }
         if (l.kind === 'line' && l.b) {
           const bx = l.b.x * k
           const by = -l.b.y * k

@@ -1,10 +1,11 @@
 import type { FloorPlan, Slab, SlabLoad, Vec2 } from '../model/types'
-import { dist, pointInPolygon, projectOnSegment } from '../geometry/geometry'
+import { dist, pointInPolygon, polygonArea, projectOnSegment } from '../geometry/geometry'
 import { wallLoadFromCalc } from '../model/wallLoad'
 import { buildGridMesh, solveGridCases, type GridPointLoad } from './grid'
 
 /**
- * Cargas concentradas e lineares sobre lajes (issue #8).
+ * Cargas concentradas, lineares (issue #8) e distribuídas por área numa
+ * região da laje (issue #32) — as três seguem o mesmo caminho.
  *
  * Caminho de carga: as cargas são discretizadas em forças pontuais e
  * resolvidas na analogia de grelha da própria laje (bordas com viga = apoio
@@ -23,6 +24,8 @@ import { buildGridMesh, solveGridCases, type GridPointLoad } from './grid'
 export const SLAB_LOAD_SIZE_DEFAULT = { bx: 0.2, by: 0.2 }
 /** passo de discretização das cargas lineares, m */
 const LINE_STEP = 0.1
+/** lado das células em que a carga por área é discretizada, m (metade da malha da grelha) */
+const AREA_STEP = 0.125
 /** malha da grelha usada com cargas concentradas, m */
 export const SLAB_LOAD_MESH = 0.25
 
@@ -37,9 +40,19 @@ export function slabLoadG(load: SlabLoad): number {
   return load.g
 }
 
+/** área da região carregada (0 se a carga não é por área), m² */
+export function slabLoadArea(load: SlabLoad): number {
+  return load.kind === 'area' && load.polygon && load.polygon.length >= 3 ? Math.abs(polygonArea(load.polygon)) : 0
+}
+
+/** unidade dos valores g e q da carga */
+export function slabLoadUnit(load: Pick<SlabLoad, 'kind'>): string {
+  return load.kind === 'line' ? 'kN/m' : load.kind === 'area' ? 'kN/m²' : 'kN'
+}
+
 /** resultante característica da carga, kN */
 export function slabLoadTotal(load: SlabLoad): { g: number; q: number } {
-  const f = load.kind === 'line' ? slabLoadLength(load) : 1
+  const f = load.kind === 'line' ? slabLoadLength(load) : load.kind === 'area' ? slabLoadArea(load) : 1
   return { g: slabLoadG(load) * f, q: load.q * f }
 }
 
@@ -51,8 +64,49 @@ export interface SlabLoadSample {
   q: number
 }
 
-/** pontual → 1 amostra; linear → amostras no meio de trechos ≤ 10 cm */
+/**
+ * Carga por área → uma força no centro de cada célula de 12,5 cm que cai
+ * dentro da região. As forças são acertadas para que a soma seja exatamente
+ * pressão × área da região (a borda recortada das células não perde carga).
+ */
+function sampleAreaLoad(load: SlabLoad): SlabLoadSample[] {
+  const poly = load.polygon
+  const area = slabLoadArea(load)
+  if (!poly || area < 1e-6) return []
+  let x0 = Infinity
+  let y0 = Infinity
+  let x1 = -Infinity
+  let y1 = -Infinity
+  for (const p of poly) {
+    x0 = Math.min(x0, p.x)
+    y0 = Math.min(y0, p.y)
+    x1 = Math.max(x1, p.x)
+    y1 = Math.max(y1, p.y)
+  }
+  const nx = Math.max(1, Math.ceil((x1 - x0) / AREA_STEP))
+  const ny = Math.max(1, Math.ceil((y1 - y0) / AREA_STEP))
+  const dx = (x1 - x0) / nx
+  const dy = (y1 - y0) / ny
+  const centers: Vec2[] = []
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < ny; j++) {
+      const c = { x: x0 + (i + 0.5) * dx, y: y0 + (j + 0.5) * dy }
+      if (pointInPolygon(c, poly)) centers.push(c)
+    }
+  }
+  // região fina demais para a malha: tudo no centróide
+  if (centers.length === 0) {
+    const cx = poly.reduce((s, p) => s + p.x, 0) / poly.length
+    const cy = poly.reduce((s, p) => s + p.y, 0) / poly.length
+    centers.push({ x: cx, y: cy })
+  }
+  const each = area / centers.length
+  return centers.map((pos) => ({ loadId: load.id, pos, g: load.g * each, q: load.q * each }))
+}
+
+/** pontual → 1 amostra; linear → trechos ≤ 10 cm; área → células de 12,5 cm */
 export function sampleSlabLoad(load: SlabLoad): SlabLoadSample[] {
+  if (load.kind === 'area') return sampleAreaLoad(load)
   const g = slabLoadG(load)
   if (load.kind === 'point' || !load.b) {
     return [{ loadId: load.id, pos: { ...load.a }, g, q: load.q }]

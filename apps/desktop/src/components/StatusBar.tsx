@@ -41,7 +41,7 @@ export default function StatusBar() {
     wall: 'clique na viga para aplicar carga de alvenaria',
     dim: 'cota — clique os pontos (snap prende ao modelo) · Enter/duplo-clique conclui a cadeia · clique a posição da linha · Esc cancela',
     slabload:
-      'carga na laje — pontual: clique na posição · linear: clique o início e o fim · Esc cancela · F8 orto',
+      'carga na laje — pontual: clique na posição · linear: início e fim · área: dois cantos do retângulo, ou os vértices + Enter, ou clique na laje inteira · Esc cancela · F8 orto',
   }
 
   return (

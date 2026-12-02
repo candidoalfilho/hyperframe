@@ -107,7 +107,7 @@ export function moveInProject(p: Project, refs: GeoRef[], delta: Vec2): Project 
         ? {
             slabLoads: pl.slabLoads.map((l) =>
               has(refs, 'slabLoad', l.id)
-                ? { ...l, a: shift(l.a), ...(l.b ? { b: shift(l.b) } : {}) }
+                ? { ...l, a: shift(l.a), ...(l.b ? { b: shift(l.b) } : {}), ...(l.polygon ? { polygon: l.polygon.map(shift) } : {}) }
                 : l,
             ),
           }
@@ -191,7 +191,7 @@ export function elementBounds(p: Project, ref: GeoRef): Box | null {
     }
     if (ref.kind === 'slabLoad') {
       const l = pl.slabLoads?.find((x) => x.id === ref.id)
-      if (l) return boxOf(l.b ? [l.a, l.b] : [l.a])
+      if (l) return boxOf(l.polygon ?? (l.b ? [l.a, l.b] : [l.a]))
     }
   }
   return null
