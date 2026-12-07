@@ -1,4 +1,5 @@
 import type { ColumnSection, SectionRect, Vec2 } from '../model/types'
+import type { StirrupBand, StirrupLayout, StirrupRun } from '../nbr/nbr6118/stirrupBands'
 
 /**
  * Modelo de análise: pórtico espacial (6 GDL/nó) com diafragma rígido por
@@ -311,10 +312,22 @@ export interface ShearDesign {
   /** Asw/s necessário, m²/m */
   aswS: number
   aswSMin: number
-  /** ex.: "φ5 c/ 15" */
+  /** ex.: "φ5 c/ 15" — por faixas: "φ5 c/ 10 · 20 · 10" */
   spec: string
   ok: boolean
   note?: string
+  /** estribo adotado pelo programa (2 ramos): bitola e MENOR passo do vão, m */
+  phi?: number
+  spacing?: number
+  /** arranjo pedido nas configurações: passo único no vão ou por faixas (issue #38) */
+  layout?: StirrupLayout
+  /** distância do início / do fim do vão à face do apoio, m */
+  faceStart?: number
+  faceEnd?: number
+  /** faixas da divisão inicial, cada uma com o seu dimensionamento */
+  bands?: StirrupBand[]
+  /** trechos de estribos constantes (faixas iguais reunidas), da esquerda para a direita */
+  zones?: StirrupRun[]
 }
 
 /** torção (NBR 6118 §17.5) — seção vazada equivalente, θ = 45° */
@@ -365,6 +378,8 @@ export interface BeamSpanDesign {
    * verifica estribos com passo diferente em cada trecho
    */
   shearEnv?: { x: number[]; v: number[] }
+  /** envoltória ELU de |T| ao longo do vão (mesmas estações), kN·m */
+  torsionEnv?: { x: number[]; v: number[] }
   torsion: TorsionDesign
   skin: SkinReinforcement
   /** massa de aço estimada do vão, kg */

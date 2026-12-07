@@ -1249,6 +1249,27 @@ export default function SettingsModal() {
             </div>
 
             <div className="field">
+              <label className="label">Estribos das vigas</label>
+              <select
+                className="select"
+                aria-label="Estribos das vigas"
+                style={{ width: '100%' }}
+                value={st.stirrupLayout ?? 'uniforme'}
+                onChange={(e) =>
+                  updateSettings({ stirrupLayout: e.target.value === 'faixas' ? 'faixas' : undefined })
+                }
+              >
+                <option value="uniforme">Espaçamento uniforme — um passo só em cada vão</option>
+                <option value="faixas">Espaçamento variável por faixas — automático</option>
+              </select>
+              <div className="faint" style={{ fontSize: 10, marginTop: 2, lineHeight: 1.4 }}>
+                {st.stirrupLayout === 'faixas'
+                  ? 'O vão livre é dividido em três faixas (duas de 1,50 m a 2,50 m; uma abaixo de 1,50 m). Cada faixa é dimensionada com o cortante e a torção do seu trecho, e faixas vizinhas de mesmo estribo são reunidas. Vale para os vãos sem ajuste manual no editor de armaduras.'
+                  : 'O passo é o da seção mais solicitada do vão, do início ao fim: mais simples de montar e de conferir na obra.'}
+              </div>
+            </div>
+
+            <div className="field">
               <label className="label">ψ da sobrecarga (NBR 6118 tab. 11.2)</label>
               <select
                 className="select"

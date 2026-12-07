@@ -494,7 +494,13 @@ export function buildMemorialPdf(
     'Momentos em kN·m e áreas de aço em cm² (envoltória ELU). Negativos por apoio: esq = apoio ' +
       'inicial do vão, dir = apoio final. Bitolas, quantidades e comprimentos de corte de todas ' +
       'as posições na tabela de aço (§14). Estribos somam cisalhamento (modelo I, §17.4.2) e torção ' +
-      '(§17.5, seção vazada equivalente).',
+      '(§17.5, seção vazada equivalente). ' +
+      (project.settings.stirrupLayout === 'faixas'
+        ? 'Arranjo dos estribos por faixas: o vão livre é dividido em três faixas (duas de 1,50 m a ' +
+          '2,50 m; uma abaixo de 1,50 m), cada uma dimensionada com o maior cortante e a maior torção ' +
+          'do seu trecho; faixas vizinhas de mesmo estribo são reunidas. Na coluna Estribo, os passos ' +
+          'aparecem da esquerda para a direita.'
+        : 'Arranjo dos estribos uniforme: um passo só em cada vão, o da seção mais solicitada.'),
     7.8,
     'I',
     0.3,

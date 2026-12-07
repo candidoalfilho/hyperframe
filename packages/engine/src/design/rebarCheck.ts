@@ -25,6 +25,7 @@ import type {
 import type { CAA } from '../model/types'
 import { crackLimit, crackWidth } from '../nbr/nbr6118/cracking'
 import { evaluateArrangement, placeBars } from '../nbr/nbr6118/columnDesign'
+import { envelopeMax, stirrupMaxSpacing, stirrupRequired } from '../nbr/nbr6118/stirrupBands'
 
 const f = (v: number, d = 1): string => (Number.isFinite(v) ? v.toFixed(d).replace('.', ',') : '—')
 const cm2 = (a: number): string => f(a * 1e4, 2)
@@ -94,25 +95,7 @@ export function flexureCapacity(inp: {
   return { mrd: block(0.8 * 0.45 * d).m, xd, ductile: false }
 }
 
-/** passo máximo dos estribos (§18.3.3.2) para o cortante do trecho */
-export function stirrupMaxSpacing(vd: number, vrd2: number, d: number): number {
-  return vd <= 0.67 * vrd2 ? Math.min(0.6 * d, 0.3) : Math.min(0.3 * d, 0.2)
-}
-
-/** Asw/s necessário no trecho (modelo I): cortante (≥ mínimo) + torção, m²/m */
-export function stirrupRequired(
-  vd: number,
-  vc: number,
-  d: number,
-  fywd: number,
-  aswSMin: number,
-  torsionA90S: number,
-): { shear: number; torsion: number } {
-  return {
-    shear: Math.max(aswSMin, Math.max(0, vd - vc) / (0.9 * d * fywd)),
-    torsion: 2 * torsionA90S,
-  }
-}
+export { stirrupMaxSpacing, stirrupRequired }
 
 const worst = (items: RebarCheckItem[]): 'ok' | 'atencao' | 'falha' =>
   items.some((i) => !i.ok && (i.severity ?? 'falha') === 'falha')
@@ -282,26 +265,14 @@ export function checkBeamSpan(
   const zones = detail.stirrup.zones ?? [
     { length: design.length, spacing: detail.stirrup.spacing, count: detail.stirrup.count },
   ]
-  const tor = design.torsion.negligible ? 0 : design.torsion.a90S
+  const torMax = design.torsion.negligible ? 0 : design.torsion.a90S
   let x0 = 0
   zones.forEach((z, i) => {
     const x1 = x0 + z.length
-    // maior |V| da envoltória dentro do trecho (sem a envoltória: o do vão)
-    let vz = 0
-    if (design.shearEnv && design.shearEnv.x.length > 1) {
-      const { x, v } = design.shearEnv
-      for (let k = 0; k < x.length; k++) {
-        if (x[k] >= x0 - 1e-6 && x[k] <= x1 + 1e-6) vz = Math.max(vz, v[k])
-      }
-      // extremos do trecho por interpolação (o trecho pode começar entre estações)
-      for (const xe of [x0, x1]) {
-        for (let k = 0; k + 1 < x.length; k++) {
-          if (xe >= x[k] && xe <= x[k + 1] && x[k + 1] > x[k]) {
-            vz = Math.max(vz, v[k] + ((v[k + 1] - v[k]) * (xe - x[k])) / (x[k + 1] - x[k]))
-          }
-        }
-      }
-    } else vz = sh.vd
+    // maior |V| e maior |T| da envoltória dentro do trecho (sem a envoltória: os do vão)
+    const vz = envelopeMax(design.shearEnv, x0, x1, sh.vd)
+    const tz = Math.min(design.torsion.td, envelopeMax(design.torsionEnv, x0, x1, design.torsion.td))
+    const tor = design.torsion.td > 1e-9 ? torMax * (tz / design.torsion.td) : 0
     const req = stirrupRequired(vz, sh.vc, d, ctx.fywd, sh.aswSMin, tor)
     const all = (legs * aPhi) / z.spacing
     const outer = (2 * aPhi) / z.spacing
