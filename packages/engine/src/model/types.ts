@@ -748,6 +748,12 @@ export interface ProjectSettings {
    * 1 (ou ausente) = sem redistribuição. Nós móveis: usar δ ≥ 0,90.
    */
   momentRedistribution?: number
+  /**
+   * Estribos das vigas (issue #38): 'uniforme' (ou ausente) = um passo só no
+   * vão, o da seção mais solicitada; 'faixas' = o vão é dividido em faixas e
+   * cada uma é dimensionada com os esforços do seu trecho.
+   */
+  stirrupLayout?: 'uniforme' | 'faixas'
   considerSelfWeight: boolean
   /** peso específico do concreto armado, kN/m³ */
   concreteUnitWeight: number

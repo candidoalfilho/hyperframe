@@ -57,6 +57,29 @@ export function planSplices(
 }
 
 /**
+ * Trechos de estribo (da esquerda para a direita) nos campos do editor de
+ * armaduras: passo do trecho central e, se houver, os trechos junto aos apoios.
+ * Com dois trechos, o "central" é o de maior passo (empate: o mais comprido).
+ */
+export function stirrupFieldsOf(zones: { length: number; spacing: number }[]): {
+  spacing: number
+  left?: { length: number; spacing: number }
+  right?: { length: number; spacing: number }
+} {
+  const z = zones.map((x) => ({ length: x.length, spacing: x.spacing }))
+  if (z.length === 0) return { spacing: 0.15 }
+  if (z.length === 1) return { spacing: z[0].spacing }
+  if (z.length === 2) {
+    const firstIsCentral =
+      z[0].spacing > z[1].spacing + 1e-9 || (Math.abs(z[0].spacing - z[1].spacing) <= 1e-9 && z[0].length >= z[1].length)
+    return firstIsCentral ? { spacing: z[0].spacing, right: z[1] } : { spacing: z[1].spacing, left: z[0] }
+  }
+  // mais de três: as pontas ficam, o miolo vira um trecho com o menor passo
+  const mid = z.slice(1, -1)
+  return { spacing: Math.min(...mid.map((m) => m.spacing)), left: z[0], right: z[z.length - 1] }
+}
+
+/**
  * Posições dos estribos de um tramo de pilar (m a partir da base do tramo):
  * passo corrente `spacing` e, se informado, passo `jointSpacing` nos trechos de
  * comprimento `jointLength` junto aos dois nós. Usado pelo quadro de ferros e
@@ -329,27 +352,39 @@ export function runDetailing(
     const negRight = negOf(bd.negRight, 'negRight')
 
     // estribos: bitola, ramos, passo e trechos junto aos apoios vêm do editor;
-    // sem ajuste, o que o dimensionamento escolheu (φ e passo da especificação)
+    // sem ajuste, o que o dimensionamento escolheu — bitola e trechos (um só,
+    // ou as faixas da issue #38)
     const ovSt = ovOf('stirrup')
     const spacingMatch = /c\/ (\d+)/.exec(bd.shear.spec)
     const phiMatch = /φ\s*([\d.,]+)/.exec(bd.shear.spec)
-    const stPhi = ovSt?.phi ?? (phiMatch ? Number(phiMatch[1].replace(',', '.')) / 1000 : 0.005)
-    const spacing = ovSt?.spacing ?? (spacingMatch ? Number(spacingMatch[1]) / 100 : 0.15)
+    const stPhiAuto = bd.shear.phi ?? (phiMatch ? Number(phiMatch[1].replace(',', '.')) / 1000 : 0.005)
+    // passo seguro para o vão inteiro: o menor que o dimensionamento adotou
+    const spacingAuto = bd.shear.spacing ?? (spacingMatch ? Number(spacingMatch[1]) / 100 : 0.15)
+    const stPhi = ovSt?.phi ?? stPhiAuto
     const legs = Math.max(2, Math.round(ovSt?.legs ?? 2))
     const zoneOk = (z?: { length: number; spacing: number }) =>
       z && z.length > 0.01 && z.spacing > 0.01 ? z : undefined
-    let zl = zoneOk(ovSt?.left)
-    let zr = zoneOk(ovSt?.right)
-    // os trechos de extremidade não podem cobrir o vão inteiro
-    if ((zl?.length ?? 0) + (zr?.length ?? 0) > L - 0.1) {
-      zl = undefined
-      zr = undefined
+    let zonesRaw: { length: number; spacing: number }[]
+    let spacing: number
+    const autoZones = bd.shear.zones
+    if (!ovSt && autoZones && autoZones.length > 1) {
+      zonesRaw = autoZones.map((z) => ({ length: z.length, spacing: z.spacing }))
+      spacing = stirrupFieldsOf(zonesRaw).spacing
+    } else {
+      spacing = ovSt?.spacing ?? spacingAuto
+      let zl = zoneOk(ovSt?.left)
+      let zr = zoneOk(ovSt?.right)
+      // os trechos de extremidade não podem cobrir o vão inteiro
+      if ((zl?.length ?? 0) + (zr?.length ?? 0) > L - 0.1) {
+        zl = undefined
+        zr = undefined
+      }
+      zonesRaw = [
+        ...(zl ? [{ length: zl.length, spacing: zl.spacing }] : []),
+        { length: L - (zl?.length ?? 0) - (zr?.length ?? 0), spacing },
+        ...(zr ? [{ length: zr.length, spacing: zr.spacing }] : []),
+      ]
     }
-    const zonesRaw = [
-      ...(zl ? [{ length: zl.length, spacing: zl.spacing }] : []),
-      { length: L - (zl?.length ?? 0) - (zr?.length ?? 0), spacing },
-      ...(zr ? [{ length: zr.length, spacing: zr.spacing }] : []),
-    ]
     // estribos por posição: 2 ramos = 1 estribo; 4 ramos = 2 estribos
     const perPos = Math.ceil(legs / 2)
     const zones = zonesRaw.map((z, i) => ({
@@ -368,7 +403,9 @@ export function runDetailing(
         ]
           .filter(Boolean)
           .join(' · ')
-      : undefined
+      : zones.length > 1
+        ? `por faixas: ${zones.map((z) => `${z.count} c/ ${Math.round(z.spacing * 100)} em ${Math.round(z.length * 100)} cm`).join(' + ')}`
+        : undefined
     const stPos = pushItem(group, bd.beamId, stPhi, count, stirrupUnit, el, reps, stNote)
 
     beams.push({

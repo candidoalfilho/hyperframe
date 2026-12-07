@@ -6,6 +6,7 @@ import type {
   RebarCheckItem,
   RebarOverride,
 } from '@hyperframe/engine'
+import { stirrupFieldsOf } from '@hyperframe/engine'
 import { useStore } from '../store'
 import { NumberField, OptionalNumberField } from '../panels/NumberField'
 import { IconChevronDown } from '../components/Icons'
@@ -258,6 +259,20 @@ function BarSlot({
   )
 }
 
+/**
+ * Ponto de partida do ajuste de estribos de um vão: enquanto não há ajuste,
+ * os trechos que o programa adotou (issue #38) — assim a primeira edição
+ * (bitola, ramos, um passo) mantém as faixas em vez de voltar ao passo único.
+ */
+export function stirrupOverrideSeed(
+  st: BeamDetailSpan['stirrup'],
+  hasOverride: boolean,
+): Pick<RebarOverride, 'spacing' | 'left' | 'right'> {
+  if (hasOverride || !st.zones) return {}
+  const f = stirrupFieldsOf(st.zones)
+  return { spacing: f.spacing, left: f.left, right: f.right }
+}
+
 function StirrupRow({
   beamId,
   span,
@@ -277,11 +292,17 @@ function StirrupRow({
   )
   const key = { beamId, spanIndex: span.spanIndex, slot: 'stirrup' as const }
   const st = span.stirrup
+  // estribos por faixas (issue #38): sem ajuste manual, os campos mostram os
+  // trechos do programa, e a primeira edição parte deles — mexer na bitola
+  // não desfaz as faixas
+  const auto = !ov && st.zones ? stirrupFieldsOf(st.zones) : null
+  const setSt = (patch: Partial<RebarOverride>) =>
+    set({ ...key, ...stirrupOverrideSeed(st, !!ov), ...patch } as RebarOverride)
   const zone = (side: 'left' | 'right', label: string) => {
-    const z = ov?.[side]
+    const z = ov?.[side] ?? auto?.[side]
     const upd = (patch: Partial<{ length: number; spacing: number }>) => {
       const next = { length: z?.length ?? 0, spacing: z?.spacing ?? st.spacing, ...patch }
-      set({ ...key, [side]: next.length > 0.01 ? next : undefined } as RebarOverride)
+      setSt({ [side]: next.length > 0.01 ? next : undefined })
     }
     return (
       <span style={cell} title={`Trecho junto ao apoio ${label}, com passo próprio. Comprimento vazio = sem trecho`}>
@@ -319,7 +340,7 @@ function StirrupRow({
         estribo
       </span>
       <span style={cell}>
-        <PhiSelect value={st.phi} options={STIRRUP_MM} label="Bitola do estribo" disabled={disabled} onChange={(p) => set({ ...key, phi: p })} />
+        <PhiSelect value={st.phi} options={STIRRUP_MM} label="Bitola do estribo" disabled={disabled} onChange={(p) => setSt({ phi: p })} />
         <select
           className="select"
           aria-label="Ramos do estribo"
@@ -327,7 +348,7 @@ function StirrupRow({
           style={{ height: 22, fontSize: 11 }}
           disabled={disabled}
           value={st.legs ?? 2}
-          onChange={(e) => set({ ...key, legs: Number(e.target.value) === 2 ? undefined : Number(e.target.value) })}
+          onChange={(e) => setSt({ legs: Number(e.target.value) === 2 ? undefined : Number(e.target.value) })}
         >
           <option value={2}>2 ramos</option>
           <option value={4}>4 ramos</option>
@@ -344,7 +365,7 @@ function StirrupRow({
           disabled={disabled}
           title="Passo do trecho central (ou do vão inteiro)"
           style={{ width: 38 }}
-          onCommit={(v) => set({ ...key, spacing: Math.max(0.05, v / 100) })}
+          onCommit={(v) => setSt({ spacing: Math.max(0.05, v / 100) })}
         />
         <span className="muted" style={muted}>
           cm

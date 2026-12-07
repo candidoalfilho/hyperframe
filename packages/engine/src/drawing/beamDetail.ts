@@ -169,6 +169,10 @@ export function buildBeamDetailDrawing(
     prims.push({ kind: 'polyline', points, closed: false, layer: 'ARMADURA' })
   }
 
+  // com trechos de estribo em algum vão, a cota parcial (trechos) fica junto
+  // da viga e a cota do vão desce para a linha de fora
+  const anyZones = ordered.some((s) => (s.stirrup.zones?.length ?? 0) > 1)
+
   segs.forEach(({ s, x0, x1 }, i) => {
     const h = s.section.h
     const mid = (x0 + x1) / 2
@@ -285,7 +289,7 @@ export function buildBeamDetailDrawing(
     const stTxt =
       stZones.length > 1
         ? `${st.pos ? `N${st.pos} ` : ''}φ${mmTxt(st.phi)}${legsTxt}: ` +
-          stZones.map((z) => `${z.count} c/${Math.round(z.spacing * 100)}`).join(' + ')
+          stZones.map((z, zi) => `T${zi + 1} ${z.count} c/${Math.round(z.spacing * 100)}`).join(' + ')
         : `${st.pos ? `N${st.pos} ` : ''}${st.count}×φ${mmTxt(st.phi)} c/${Math.round(st.spacing * 100)}${legsTxt}`
     prims.push({
       kind: 'text',
@@ -297,6 +301,26 @@ export function buildBeamDetailDrawing(
       align: 'center',
     })
 
+    // ---- cotas dos trechos de estribo (issue #38): identificação e comprimento ----
+    if (stZones.length > 1) {
+      let cx = x0
+      stZones.forEach((z, zi) => {
+        const cx1 = zi === stZones.length - 1 ? x1 : Math.min(cx + z.length, x1)
+        prims.push({
+          kind: 'dim',
+          x1: cx,
+          y1: -0.55,
+          x2: cx1,
+          y2: -0.55,
+          offset: -0.45,
+          height: 0.12,
+          text: `T${zi + 1} = ${Math.round((cx1 - cx) * 100)}`,
+          layer: 'COTAS',
+        })
+        cx = cx1
+      })
+    }
+
     // ---- cota do vão, abaixo de tudo ----
     prims.push({
       kind: 'dim',
@@ -304,7 +328,7 @@ export function buildBeamDetailDrawing(
       y1: -0.55,
       x2: x1,
       y2: -0.55,
-      offset: -0.45,
+      offset: anyZones ? -0.85 : -0.45,
       height: 0.16,
       text: String(Math.round(s.length * 100)),
       layer: 'COTAS',

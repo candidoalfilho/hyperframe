@@ -5,7 +5,7 @@ macOS + Windows (Tauri) e navegador. Alternativa moderna e aberta aos softwares
 estruturais tradicionais do mercado — **100% open source**, com binários por
 sistema e código-fonte no site.
 
-![status](https://img.shields.io/badge/vers%C3%A3o-0.2.67-orange) ![tests](https://img.shields.io/badge/testes-937%20passando-brightgreen)
+![status](https://img.shields.io/badge/vers%C3%A3o-0.2.68-orange) ![tests](https://img.shields.io/badge/testes-980%20passando-brightgreen)
 
 ## O que já faz (v0.2.52)
 
@@ -87,7 +87,7 @@ sistema e código-fonte no site.
   esquemático** (níveis, pilares, vigas seccionadas e pé-direito cotado), **planta de
   cargas**, **ARMAÇÃO DE LAJES em planta** (positivas por direção com φ c/ s e comprimento; negativas sobre apoios contínuos com 0,25·ℓ p/ cada lado — Marcus, nervurada e grelha), **armação de vigas executiva** (ganchos desenhados, **cortes pelo diagrama
   real** com decalagem al §17.4.2.2 e escalonamento, **emendas por traspasse** §9.5.2,
-  estribos na distribuição real, **QUADRO DE FERROS** por posição e **editor de
+  estribos na distribuição real — **passo uniforme ou variável por faixas**, com os trechos cotados —, **QUADRO DE FERROS** por posição e **editor de
   armaduras** com aviso de As insuficiente), seções de pilares, **PILAR EXECUTIVO em elevação** (arranques da fundação, emendas por traspasse em cada pavimento §9.5.2, estribos na distribuição real por tramo, cotas de nível/pé-direito, seção com barras e quadro de ferros do pilar) —
   SVG no app, **exportação DXF** (writer R12 próprio, em ANSI_1252 — × e Ø abrem certos no AutoCAD) e **PDF vetorial 1:1 com a folha** (imprime na escala do carimbo), **moldura + carimbo ABNT**
   (A0–A4, escala automática ou fixa; cotas proporcionais à escala), tabela de aço por

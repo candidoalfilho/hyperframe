@@ -12,6 +12,8 @@ import {
 } from './nbr/nbr6118/beamDesign'
 import { effectiveFlange, designTBeamFlexure } from './nbr/nbr6118/tSection'
 import { flankingSlabs } from './analysis/flange'
+import { spanFaceOffsets } from './analysis/spanFaces'
+import { designStirrupBands } from './nbr/nbr6118/stirrupBands'
 import { designDeepBeam } from './nbr/nbr6118/deepBeam'
 import { gammaZ, alphaParam } from './nbr/nbr6118/stability'
 import { DRIFT_STORY_RATIO, DRIFT_TOP_RATIO } from './nbr/api'
@@ -964,16 +966,24 @@ function designBeams(
       }
     }
     // envoltória de |V| ao longo do vão — p/ verificar estribos por trecho
+    // e de |T|, nas mesmas estações — a torção também varia ao longo do vão
     const shearEnv = { x: [] as number[], v: [] as number[] }
+    const torsionEnv = { x: [] as number[], v: [] as number[] }
     {
       let xBase = 0
       for (const mi of memberIds) {
         const e = env.Vy[mi]
+        const et = env.T[mi]
         const len = model.members[mi].length
         const nS = e.max.length
         for (let s = 0; s < nS; s++) {
-          shearEnv.x.push(xBase + (nS > 1 ? (len * s) / (nS - 1) : 0))
+          const x = xBase + (nS > 1 ? (len * s) / (nS - 1) : 0)
+          shearEnv.x.push(x)
           shearEnv.v.push(Math.max(Math.abs(e.max[s]), Math.abs(e.min[s])))
+          if (s < et.max.length) {
+            torsionEnv.x.push(x)
+            torsionEnv.v.push(Math.max(Math.abs(et.max[s]), Math.abs(et.min[s])))
+          }
         }
         xBase += len
       }
@@ -1119,14 +1129,43 @@ function designBeams(
       fyd: fydV,
     })
 
-    // estribos: cisalhamento (2 ramos) + torção (2·A90/s, um por ramo)
-    const aswS = Math.max(shearR.aswS, shearR.aswSMin) + 2 * torsionR.a90S
-    // estribo φ5 (2 ramos): espaçamento s = 2·Aφ/AswS
-    const phiT = 0.005
-    const aPhi = (Math.PI * phiT * phiT) / 4
-    let spacing = Math.min((2 * aPhi) / aswS, shearR.sMax)
-    spacing = Math.floor(spacing * 100) / 100
-    const stirrupSpec = `φ5 c/ ${Math.max(5, Math.round(spacing * 100))}`
+    // estribos (2 ramos): cisalhamento + torção (2·A90/s, um por ramo), com um
+    // passo só no vão ou por faixas (issue #38). O vão livre, que define as
+    // faixas, vai de face a face dos apoios.
+    const nodeS = model.nodes[first.ni]
+    const nodeE = model.nodes[lastM.nj]
+    const faces = spanFaceOffsets({
+      project,
+      plan: planOfBeam,
+      levelIndex: nodeS.levelIndex,
+      beamId: beamIdT,
+      start: { x: nodeS.x + (first.offI?.[0] ?? 0), y: nodeS.y + (first.offI?.[1] ?? 0) },
+      end: { x: nodeE.x + (lastM.offJ?.[0] ?? 0), y: nodeE.y + (lastM.offJ?.[1] ?? 0) },
+      nodeStart: nodeS,
+      nodeEnd: nodeE,
+    })
+    const stirrups = designStirrupBands({
+      length,
+      a0: faces.a0,
+      a1: faces.a1,
+      layout: project.settings.stirrupLayout ?? 'uniforme',
+      bw,
+      d,
+      vd,
+      vc: shearR.vc,
+      vrd2: shearR.vrd2,
+      aswSMin: shearR.aswSMin,
+      fywd: Math.min(fydV, 435_000),
+      td,
+      a90S: torsionR.a90S,
+      shearEnv,
+      torsionEnv,
+    })
+    const aswS = stirrups.aswS
+    const phiTxt = String(Math.round(stirrups.phi * 10000) / 10).replace('.', ',')
+    const stirrupSpec = `φ${phiTxt} c/ ${stirrups.zones.map((z) => Math.round(z.spacing * 100)).join(' · ')}`
+    // aço dos estribos: a armadura necessária de cada faixa no comprimento dela
+    const aswLength = stirrups.bands.reduce((acc, b) => acc + b.aswS * (b.x1 - b.x0), 0)
 
     // armadura de pele (§17.3.5.2.3)
     const skin = skinReinforcement(bw, h)
@@ -1137,13 +1176,13 @@ function designBeams(
       positive.as * length +
       (negLeft?.as ?? 0) * 0.3 * length +
       (negRight?.as ?? 0) * 0.3 * length +
-      (aswS / 2) * stirrupPerimeter * length +
+      (aswLength / 2) * stirrupPerimeter +
       torsionR.asl * length +
       2 * skin.asPerFace * length
     const steelKg = steelVol * STEEL_DENSITY * 1.1 // +10% perdas/ancoragens
 
     const fail =
-      !positive.ok || !(negLeft?.ok ?? true) || !(negRight?.ok ?? true) || !shearR.ok || !torsionR.ok
+      !positive.ok || !(negLeft?.ok ?? true) || !(negRight?.ok ?? true) || !shearR.ok || !torsionR.ok || !stirrups.ok
     const warn = positive.xd > 0.35 || vd > 0.9 * shearR.vrd2 || torsionR.interaction > 0.9
     const [beamId] = key.split('|')
 
@@ -1163,9 +1202,18 @@ function designBeams(
         aswS,
         aswSMin: shearR.aswSMin,
         spec: stirrupSpec,
-        ok: shearR.ok,
+        ok: shearR.ok && stirrups.ok,
+        note: stirrups.note,
+        phi: stirrups.phi,
+        spacing: stirrups.spacing,
+        layout: stirrups.layout,
+        faceStart: faces.a0,
+        faceEnd: faces.a1,
+        bands: stirrups.bands,
+        zones: stirrups.zones,
       },
       shearEnv,
+      torsionEnv,
       torsion: {
         td: torsionR.td,
         he: torsionR.he,

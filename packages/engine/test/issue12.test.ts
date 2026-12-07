@@ -363,7 +363,7 @@ describe('desenhos, memorial e arquivo', () => {
     const texts = (dr: { primitives: { kind: string }[] }) =>
       dr.primitives.flatMap((x) => (x.kind === 'text' ? [(x as unknown as { text: string }).text] : []))
     const beamTexts = texts(buildBeamDetailDrawing(span.beamName, d.beams.filter((b) => b.beamId === span.beamId)))
-    expect(beamTexts.some((t) => /φ6[.,]3: \d+ c\/10 \+ \d+ c\/25/.test(t))).toBe(true)
+    expect(beamTexts.some((t) => /φ6[.,]3: T1 \d+ c\/10 \+ T2 \d+ c\/25/.test(t))).toBe(true)
     const colDet = d.columns.find((c) => c.columnId === ref.columnDesign[0].columnId)!
     const { p } = detail(() => {})
     const colTexts = texts(buildColumnElevationDrawing(p, colDet))

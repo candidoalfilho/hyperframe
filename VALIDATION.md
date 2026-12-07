@@ -108,6 +108,13 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   τRd1 = 794 kPa < τSd1 = 1384 kPa ⇒ exige armadura)
 - Consistência: pilar interno à laje sem viga (laje lisa não modelada) e pilar-parede
   (b/h ≥ 5) apontados
+- Estribos por faixas (v0.2.68): âncora à mão, viga 20×50, d = 45 cm, C25 — Vc = 69,25 kN,
+  VRd2 = 390,5 kN, (Asw/s)mín = 2,05 cm²/m; Vd = 180 kN ⇒ 6,29 cm²/m ⇒ φ5 daria 6,2 cm e
+  φ6,3 daria 9,9 cm (< 10) ⇒ φ8 c/ 15; faixa central com Vd = 57 kN < Vc ⇒ mínima, manda
+  s,máx = 0,6·d = 27 cm; trechos 15 · 27 · 15 contra c/ 15 uniforme = 85,9% do aço. Limites
+  de 1,50 m e 2,50 m no vão LIVRE; 200 casos ao acaso: por faixas nunca gasta mais aço que o
+  uniforme e toda faixa atende Asw/s e s,máx; no edifício exemplo com 12 kN/m², o resto do
+  dimensionamento não muda e a conferência dos estribos passa em todos os vãos
 - Cargas por área em lajes (v0.2.67): Σ das forças = pressão × área da região (exato,
   inclusive em L e triângulo); a carga chega inteira às reações (G e Q); região centrada
   dá 1/4 por pilar; laje inteira com +p kN/m² dá as mesmas reações que somar p ao

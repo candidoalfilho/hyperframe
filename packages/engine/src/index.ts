@@ -141,7 +141,25 @@ export {
   type DesignSpectrum,
 } from './nbr/nbr15421/seismic'
 export { makeNodalSolver, assembleElasticSystem } from './analysis/solve'
-export { runDetailing, planSplices, columnStirrupOffsets, STOCK_BAR_LENGTH } from './design/detailing'
+export { runDetailing, planSplices, columnStirrupOffsets, stirrupFieldsOf, STOCK_BAR_LENGTH } from './design/detailing'
+export {
+  designStirrupBands,
+  stirrupBandCount,
+  stirrupBandLimits,
+  envelopeMax,
+  STIRRUP_DIAMETERS,
+  STIRRUP_PRACTICAL_SPACING,
+  STIRRUP_MIN_SPACING,
+  STIRRUP_MERGE_TOL,
+} from './nbr/nbr6118/stirrupBands'
+export type {
+  StirrupLayout,
+  StirrupBand,
+  StirrupRun,
+  StirrupBandsInput,
+  StirrupBandsOutput,
+} from './nbr/nbr6118/stirrupBands'
+export { spanFaceOffsets } from './analysis/spanFaces'
 export {
   barLayers,
   checkBeamSpan,

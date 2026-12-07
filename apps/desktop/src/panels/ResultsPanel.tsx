@@ -445,7 +445,7 @@ function VigasTab({ results }: { results: AnalysisResults }) {
                     <td>{d.negRight ? fmt(cm2(d.negRight.as), 2) : '—'}</td>
                     <td>{d.negRight?.bars ?? '—'}</td>
                     <td>{fmt(d.shear.vd, 1)}</td>
-                    <td>{d.shear.spec}</td>
+                    <td title={stirrupBandsText(d)}>{d.shear.spec}</td>
                     <td
                       title={
                         d.torsion.negligible
@@ -1653,6 +1653,28 @@ const FIRE_STATUS: Record<FireStatus, { label: string; chip: string }> = {
   'nao-atende': { label: 'não atende', chip: 'chip err' },
   isento: { label: 'isento', chip: 'chip' },
   'nao-verificado': { label: 'não verificado', chip: 'chip warn' },
+}
+
+/** estribos do vão, faixa por faixa — a dica da coluna "Estribo" (issue #38) */
+export function stirrupBandsText(d: BeamSpanDesign): string | undefined {
+  const sh = d.shear
+  if (!sh.bands || sh.phi === undefined) return undefined
+  const phi = String(Math.round(sh.phi * 10000) / 10).replace('.', ',')
+  const why = { cortante: 'armadura calculada', minima: 'armadura mínima', 'passo-maximo': 'passo máximo' } as const
+  if (sh.bands.length === 1) {
+    return sh.layout === 'faixas'
+      ? `Uma faixa só (vão livre menor que 1,50 m): φ${phi} c/ ${fmt(sh.bands[0].spacing * 100, 0)} — ${why[sh.bands[0].governs]}`
+      : `Passo único no vão, o da seção mais solicitada: φ${phi} c/ ${fmt(sh.bands[0].spacing * 100, 0)} — ${why[sh.bands[0].governs]}`
+  }
+  const lines = sh.bands.map(
+    (b, i) =>
+      `F${i + 1} · ${fmt(b.x0, 2)}–${fmt(b.x1, 2)} m · Vd = ${fmt(b.vd, 1)} kN · φ${phi} c/ ${fmt(b.spacing * 100, 0)} (${why[b.governs]})`,
+  )
+  const nZ = sh.zones?.length ?? sh.bands.length
+  return [
+    `Estribos por faixas: ${sh.bands.length} faixas${nZ < sh.bands.length ? `, reunidas em ${nZ} ${nZ === 1 ? 'trecho' : 'trechos'}` : ''}`,
+    ...lines,
+  ].join('\n')
 }
 
 /** resumo da situação de incêndio numa frase (aba e relatório) */

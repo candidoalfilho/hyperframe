@@ -805,6 +805,54 @@
   mecanismo do ⌘+/⌘−) — projetor/meetup
 - [x] Nada de cálculo tocado — 482 testes seguem passando; typecheck ok
 
+## v0.2.68 — Issue #38: estribos das vigas com passo uniforme ou variável por faixas
+
+> O programa adotava um passo de estribo só por vão, o da seção mais
+> solicitada. Atende à norma, mas gasta aço onde o cortante é pequeno.
+
+**Parâmetros do Projeto → Estribos das vigas**
+- [x] **Espaçamento uniforme** (padrão, o comportamento de sempre): um passo só
+  em cada vão, o da seção mais solicitada
+- [x] **Espaçamento variável por faixas**, automático: o vão livre (entre as
+  faces dos apoios) é dividido em três faixas; em duas de 1,50 m a 2,50 m; em
+  uma abaixo de 1,50 m — o critério K36 = 1 do TQS-Vigas
+- [x] **Cada faixa é dimensionada** com o maior cortante e a maior torção da
+  envoltória dentro dela: armadura mínima, armadura necessária, passo máximo
+  (§18.3.3.2) e passo adotado
+- [x] Faixas vizinhas com o mesmo estribo (ou passos a até 2 cm um do outro)
+  são **reunidas** num trecho só; se o vão inteiro cai na armadura mínima, o
+  resultado é igual ao uniforme
+- [x] **Bitola única no vão**, escolhida entre φ5, φ6,3, φ8 e φ10 (φt ≤ bw/10):
+  a menor que dá passo de pelo menos 10 cm na faixa mais solicitada — vale
+  também para o arranjo uniforme, que antes ficava preso ao φ5
+- [x] Estribo de 2 ramos que não resolve nem com φ10 c/ 5 passa a ser apontado
+  como falha, em vez de sair com um passo que não atende
+
+**Desenho, editor e conferência**
+- [x] Armação da viga: trechos **identificados (T1, T2, T3)** com quantidade e
+  passo, **cotas dos trechos** junto da viga e a cota do vão na linha de fora
+- [x] Tabela de vigas: a coluna Estribo mostra os passos da esquerda para a
+  direita e a dica lista cada faixa com o cortante
+- [x] Editor de armaduras: os campos "apoio esq./dir." mostram os trechos do
+  programa, e a primeira edição (bitola, ramos, um passo) parte deles
+- [x] Conferência por trecho com a torção do próprio trecho; vista 3D e quadro
+  de ferros acompanham
+
+**Memorial**
+- [x] Resumido: diz qual arranjo foi usado
+- [x] Detalhado: vão livre e número de faixas, **tabela por faixa** (posição,
+  Vd, Td, Asw/s mínimo e necessário, s,máx, o que definiu o passo, estribo
+  adotado, verificação) e os trechos com a quantidade de estribos
+- [x] **Diagrama de força cortante com a régua dos trechos** de estribo acima
+- [x] Uniforme: o passo adotado, o passo máximo e a armadura efetiva
+
+**Fora desta versão**
+- [ ] Redução do cortante junto aos apoios diretos (§17.4.1.2.1)
+- [ ] Armadura de suspensão nos apoios indiretos (viga sobre viga), que pode
+  pedir um trecho próprio
+- [ ] Escolha do arranjo viga por viga (hoje é do projeto; o ajuste por vão é
+  no editor de armaduras)
+
 ## v0.2.67 — Issue #32 (1ª parte): encontros de vigas fechados e cargas por área em lajes
 
 > No editor e na planta de forma, o canto entre duas vigas ficava aberto por

@@ -154,7 +154,8 @@ export class Layout {
    */
   plot(p: PlotSpec): void {
     const H = p.height ?? 84
-    const padTop = 12
+    // com faixas marcadas, sobra uma régua acima do gráfico para elas
+    const padTop = p.bands && p.bands.length > 0 ? 25 : 12
     const padBottom = 24
     this.ensure(H + padTop + padBottom + 26)
     this.vspace(3)
@@ -202,6 +203,29 @@ export class Layout {
       )
       const w = textWidth(m.label, 6.4, 'R')
       this.doc.text(Math.min(Math.max(mx - w / 2, ML), ML + CW - w), bottom - 19, m.label, 6.4, 'R', 0.3)
+    }
+    // faixas (trechos de estribo): régua acima do gráfico, com o rótulo no meio de cada uma
+    for (const b of p.bands ?? []) {
+      const bx0 = sx(b.x0)
+      const bx1 = sx(b.x1)
+      const yb = top + 13
+      this.doc.line(bx0, yb, bx1, yb, 0.5, 0.3)
+      for (const bx of [bx0, bx1]) {
+        this.doc.line(bx, yb - 2.5, bx, yb + 2.5, 0.5, 0.3)
+        this.doc.polyline(
+          [
+            { x: bx, y: top + 3 },
+            { x: bx, y: bottom - 3 },
+          ],
+          0.3,
+          0.72,
+          false,
+          [1, 2],
+        )
+      }
+      const label = textWidth(b.label, 6.2, 'R') <= bx1 - bx0 - 2 ? b.label : (b.short ?? b.label)
+      const w = textWidth(label, 6.2, 'R')
+      if (w <= bx1 - bx0 + 6) this.doc.text((bx0 + bx1) / 2 - w / 2, yb + 3, label, 6.2, 'R', 0.2)
     }
     // eixo e curvas
     this.doc.line(x0, yZero, x1, yZero, 0.6, 0.25)
@@ -257,6 +281,8 @@ export interface PlotSpec {
   invert?: boolean
   /** apoios/pavimentos: linha tracejada e rótulo sob o eixo */
   marks?: { x: number; label: string }[]
+  /** faixas ao longo do elemento (trechos de estribo): régua acima do gráfico */
+  bands?: { x0: number; x1: number; label: string; short?: string }[]
   /** texto extra da legenda (combinação crítica etc.) */
   note?: string
   /** altura da área do gráfico, pt */

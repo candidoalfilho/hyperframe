@@ -309,6 +309,7 @@ export function appendDetailedMemorial(
         unit: string,
         invert: boolean,
         threshold: number,
+        bands?: { x0: number; x1: number; label: string; short?: string }[],
       ) => {
         const env = envelopeAlong(results, run, field)
         const peak = Math.max(Math.abs(env.at.max.v), Math.abs(env.at.min.v))
@@ -323,11 +324,14 @@ export function appendDetailedMemorial(
           min: env.min,
           invert,
           marks,
-          note: `máx ${fmt(env.at.max.v, 1)} em ${hi} · mín ${fmt(env.at.min.v, 1)} em ${lo}`,
+          bands,
+          note:
+            `máx ${fmt(env.at.max.v, 1)} em ${hi} · mín ${fmt(env.at.min.v, 1)} em ${lo}` +
+            (bands && bands.length > 0 ? ' · régua acima do gráfico: trechos de estribo adotados pelo dimensionamento' : ''),
         })
       }
       if (diagrams.has('M')) plotOf('Mz', 'momento fletor', 'kN·m', true, 0)
-      if (diagrams.has('V')) plotOf('Vy', 'força cortante', 'kN', false, 0)
+      if (diagrams.has('V')) plotOf('Vy', 'força cortante', 'kN', false, 0, stirrupBandsAlong(results, run, beam.id))
       if (diagrams.has('T')) plotOf('T', 'momento torçor', 'kN·m', false, 0.5)
       if (diagrams.has('N')) plotOf('N', 'força normal (tração +)', 'kN', false, 1)
 
@@ -707,6 +711,36 @@ function supportMarks(
   return out.sort((a, b) => a.x - b.x)
 }
 
+/** bitola em mm, com vírgula: 0,0063 → "6,3" */
+const phiMm = (phi: number): string => String(Math.round(phi * 10000) / 10).replace('.', ',')
+
+/**
+ * Trechos de estribo de todos os vãos, na posição ao longo da viga — a régua
+ * do diagrama de força cortante (issue #38).
+ */
+export function stirrupBandsAlong(
+  results: AnalysisResults,
+  run: ElementRun,
+  beamId: string,
+): { x0: number; x1: number; label: string; short: string }[] {
+  const out: { x0: number; x1: number; label: string; short: string }[] = []
+  for (const sp of results.beamDesign) {
+    if (sp.beamId !== beamId || !sp.shear.zones || sp.shear.phi === undefined) continue
+    // início do vão ao longo da viga: a primeira barra dele
+    let off = Infinity
+    run.memberIds.forEach((mi, i) => {
+      const ref = results.model.members[mi].ref
+      if (ref.kind === 'beam' && ref.spanIndex === sp.spanIndex) off = Math.min(off, run.offsets[i])
+    })
+    if (!Number.isFinite(off)) continue
+    for (const z of sp.shear.zones) {
+      const c = Math.round(z.spacing * 100)
+      out.push({ x0: off + z.x0, x1: off + z.x1, label: `φ${phiMm(sp.shear.phi)} c/${c}`, short: `c/${c}` })
+    }
+  }
+  return out.sort((a, b) => a.x0 - b.x0)
+}
+
 /** altura útil usada no dimensionamento das vigas: estribo φ6,3 e meia barra φ16 */
 export const beamEffectiveDepth = (h: number, cover: number): number =>
   Math.max(h - cover - 0.0063 - 0.008, 0.5 * h)
@@ -759,7 +793,12 @@ function beamSpanMemo(
           ? `Vd ≤ Vc ⇒ só a armadura mínima: (Asw/s)mín = 0,2·(fctm/fywk)·bw = ${fmt(sh.aswSMin * 1e4, 2)} cm²/m`
           : `Asw/s = (Vd − Vc) / (0,9·d·fywd) = ${fmt(((sh.vd - sh.vc) / (0.9 * d * Math.min(ctx.fyd, 435_000))) * 1e4, 2)} cm²/m · mínimo ${fmt(sh.aswSMin * 1e4, 2)} cm²/m`) +
         (sp.torsion.negligible ? '' : ` · com os estribos de torção: ${fmt(sh.aswS * 1e4, 2)} cm²/m`) +
-        ` · adotado ${sh.spec}${sh.note ? ` — ${sh.note}` : ''}`,
+        ` · adotado ${sh.spec}${sh.note ? ` — ${sh.note}` : ''}` +
+        (sh.bands && sh.bands.length === 1 && sh.phi !== undefined
+          ? ` · passo único no vão, o da seção mais solicitada: s = ${fmt(sh.bands[0].spacing * 100, 0)} cm ≤ s,máx = ${fmt(sh.bands[0].sMax * 100, 0)} cm (§18.3.3.2) · Asw/s adotado = ${fmt(((2 * Math.PI * sh.phi * sh.phi) / 4 / sh.bands[0].spacing) * 1e4, 2)} cm²/m (2 ramos)`
+          : sh.bands && sh.bands.length > 1
+            ? ' · valores do ponto mais solicitado do vão; o dimensionamento de cada faixa está na tabela abaixo'
+            : ''),
     ],
   ]
   const t = sp.torsion
@@ -784,4 +823,91 @@ function beamSpanMemo(
     }
   }
   L.kv(rows, 150)
+  stirrupBandsMemo(L, sp, results)
+}
+
+/** rótulo do que definiu o passo de uma faixa */
+const GOVERNS_TXT = { cortante: 'armadura calculada', minima: 'armadura mínima', 'passo-maximo': 'passo máximo' } as const
+
+/**
+ * Estribos por faixas (issue #38): a divisão do vão, o dimensionamento de cada
+ * faixa e os trechos que resultam depois de reunir as faixas iguais.
+ */
+function stirrupBandsMemo(L: Layout, sp: BeamSpanDesign, results: AnalysisResults): void {
+  const sh = sp.shear
+  if (sh.layout !== 'faixas' || !sh.bands || !sh.zones || sh.phi === undefined) return
+  const clear = sp.length - (sh.faceStart ?? 0) - (sh.faceEnd ?? 0)
+  const phi = sh.phi
+  const aPhi = (Math.PI * phi * phi) / 4
+  const nB = sh.bands.length
+  const nZ = sh.zones.length
+  L.ensure(70)
+  L.para(
+    `Estribos por faixas — vão livre (entre as faces dos apoios) = ${fmt(clear, 2)} m ⇒ ` +
+      (nB === 1
+        ? 'menos de 1,50 m: uma faixa só'
+        : nB === 2
+          ? 'de 1,50 m a 2,50 m: duas faixas'
+          : 'mais de 2,50 m: três faixas') +
+      (nB > 1
+        ? nZ === 1
+          ? ' · as faixas saíram com o mesmo estribo e foram reunidas num trecho só'
+          : nZ < nB
+            ? ` · reunidas em ${nZ} trechos (faixas vizinhas de mesmo estribo)`
+            : ''
+        : '') +
+      ` · estribo φ${phiMm(phi)} de 2 ramos em todo o vão`,
+    7.6,
+    'R',
+    0.2,
+  )
+  if (nB === 1) return
+  const torsion = !sp.torsion.negligible
+  L.table(
+    [
+      { t: 'Faixa', w: 7 },
+      { t: 'Posição (m)', w: 13, align: 'c' },
+      { t: 'Vd (kN)', w: 9, align: 'r' },
+      ...(torsion ? [{ t: 'Td (kN·m)', w: 9, align: 'r' as const }] : []),
+      { t: 'Asw/s mín', w: 10, align: 'r' },
+      { t: 'Asw/s nec.', w: 10, align: 'r' },
+      { t: 's,máx (cm)', w: 9, align: 'r' },
+      { t: 'Define o passo', w: torsion ? 15 : 19 },
+      { t: 'Adotado', w: 12 },
+      { t: 'Asw/s ef.', w: torsion ? 9 : 11, align: 'r' },
+      { t: 'Verif.', w: torsion ? 7 : 9, align: 'c' },
+    ],
+    sh.bands.map((b, i) => [
+      `F${i + 1}`,
+      `${fmt(b.x0, 2)} – ${fmt(b.x1, 2)}`,
+      fmt(b.vd, 1),
+      ...(torsion ? [fmt(b.td, 2)] : []),
+      fmt(sh.aswSMin * 1e4, 2),
+      fmt(b.aswS * 1e4, 2),
+      fmt(b.sMax * 100, 0),
+      GOVERNS_TXT[b.governs],
+      `φ${phiMm(phi)} c/ ${fmt(b.spacing * 100, 0)}`,
+      fmt(((2 * aPhi) / b.spacing) * 1e4, 2),
+      b.ok ? 'OK' : 'NÃO',
+    ]),
+    6.8,
+  )
+  // os trechos como vão ao desenho, com a quantidade de estribos do detalhamento
+  const det = results.detailing.beams.find((d) => d.beamId === sp.beamId && d.spanIndex === sp.spanIndex)
+  const counts = det && !det.stirrup.manual ? (det.stirrup.zones ?? [{ count: det.stirrup.count }]) : null
+  L.para(
+    'Áreas em cm²/m; Asw/s nec. já soma o cortante (≥ mínimo) e a torção. Posições medidas do eixo do apoio esquerdo; ' +
+      'Vd é o maior cortante da envoltória ELU dentro da faixa. Trechos no desenho de armação: ' +
+      sh.zones
+        .map(
+          (z, i) =>
+            `T${i + 1} de ${fmt(z.x0, 2)} a ${fmt(z.x1, 2)} m (${fmt(z.length * 100, 0)} cm)` +
+            `${counts && counts.length === nZ ? `, ${counts[i].count} estribos` : ''} φ${phiMm(phi)} c/ ${fmt(z.spacing * 100, 0)}`,
+        )
+        .join(' · ') +
+      (det?.stirrup.manual ? ' — o detalhamento deste vão foi ajustado à mão no editor de armaduras e pode diferir.' : '.'),
+    7,
+    'I',
+    0.3,
+  )
 }
