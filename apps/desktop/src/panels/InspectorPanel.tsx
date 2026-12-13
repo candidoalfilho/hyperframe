@@ -41,6 +41,7 @@ import { MemberForcesSection } from './MemberDiagrams'
 import LatticeSlabFields from './LatticeSlabFields'
 import SlabLoadInspector, { SlabLoadDefaults } from './SlabLoadInspector'
 import DimensionInspector, { DimensionDefaults } from './DimensionInspector'
+import { RetainingWallInspector, RetainingWallsList } from './RetainingWall'
 import {
   AnchorPicker,
   BeamWallLoads,
@@ -239,6 +240,12 @@ function ProjectInspector({ project }: { project: Project }) {
           {activePlan.masonryWalls!.map((w) => (
             <MasonryWallRow key={w.id} wall={w} />
           ))}
+        </div>
+      )}
+
+      {(project.retainingWalls?.length ?? 0) > 0 && (
+        <div className="panel-section">
+          <RetainingWallsList project={project} />
         </div>
       )}
 
@@ -2244,6 +2251,9 @@ export default function InspectorPanel() {
         .flatMap((p) => p.slabLoads ?? [])
         .find((l) => l.id === selection.id)
       if (load) content = <SlabLoadInspector key={load.id} load={load} />
+    } else if (selection.kind === 'retainingWall') {
+      const wall = project.retainingWalls?.find((w) => w.id === selection.id)
+      if (wall) content = <RetainingWallInspector key={wall.id} wall={wall} project={project} />
     } else if (selection.kind === 'dimension') {
       const dim = project.plans
         .flatMap((p) => p.dimensions ?? [])

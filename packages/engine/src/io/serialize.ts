@@ -97,6 +97,16 @@ export function normalizeProject(p: Project): Project {
   if (p.underlay === undefined) p.underlay = null
   if (p.rebarOverrides === undefined) p.rebarOverrides = []
   if (p.foundationOverrides === undefined) p.foundationOverrides = []
+  // muros de arrimo: só os que têm traçado e geometria numérica (arquivo editado à mão)
+  if (p.retainingWalls !== undefined) {
+    p.retainingWalls = (Array.isArray(p.retainingWalls) ? p.retainingWalls : []).filter(
+      (w) =>
+        Array.isArray(w?.path) &&
+        w.path.length >= 2 &&
+        w.path.every((pt) => Number.isFinite(pt?.x) && Number.isFinite(pt?.y)) &&
+        [w.height, w.stemT, w.baseB, w.toe, w.baseH].every((v) => Number.isFinite(v) && v >= 0),
+    )
+  }
   for (const plan of p.plans) {
     if (plan.masonryWalls === undefined) plan.masonryWalls = []
     // cotas: só as que têm ao menos dois pontos válidos (arquivo editado à mão)

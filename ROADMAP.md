@@ -514,8 +514,8 @@
   flexão por faixas (M ≈ σd·l²/10) com malha dupla — nota honesta de
   pré-dimensionamento (flexível/Winkler no futuro)
 - [x] Exportados p/ Copiloto/API; 7 testes — 397 no total
-- [ ] Futuro: muro/radier como ELEMENTOS desenháveis (2D/3D/prancha) e
-  radier flexível sobre Winkler
+- [x] Muro como ELEMENTO desenhável (2D/3D/prancha) — feito na v0.2.69
+- [ ] Futuro: radier como elemento desenhável e radier flexível sobre Winkler
 
 ## v0.2.31 — Geometrias reais: sapata piramidal e consolo trapezoidal ✅
 
@@ -805,6 +805,69 @@
   mecanismo do ⌘+/⌘−) — projetor/meetup
 - [x] Nada de cálculo tocado — 482 testes seguem passando; typecheck ok
 
+## v0.2.69 — Issue #36: muro de arrimo com tela, água, desenho e memorial
+
+> O cálculo do muro existia só no motor, sem tela, sem água e sem saída. Agora
+> o muro é um elemento do projeto: lança-se na planta, os números aparecem na
+> hora e saem o desenho de armação e o memorial.
+
+**Lançar e editar**
+- [x] Ferramenta **Muro de arrimo (A)**: clique os pontos do eixo do fuste e
+  Enter; o terrapleno fica à esquerda do traçado (botão inverte o lado)
+- [x] O muro é **isolado** (não entra no pórtico): calcula na hora, sem rodar a
+  análise, e editar o muro não derruba os resultados do edifício
+- [x] Painel do muro: geometria (fuste, base, ponta, talão, cota), terrapleno
+  (peso específico, atrito, sobrecarga, talude), água, solo de apoio, dente,
+  passivo e critérios — com **Dimensionar base** (menor base que fecha tudo, de
+  5 em 5 cm) e **Pré-dimensionar** (espessuras usuais para a altura)
+- [x] Seleciona, arrasta, entra na janela de seleção, no Selecionar tudo e no
+  mover/alinhar; aparece em planta (fuste, base tracejada, terreno) e **no 3D**
+- [x] Lista de muros no painel do projeto e aba **Muros de arrimo** nos
+  resultados
+
+**Cálculo (por metro de muro)**
+- [x] Empuxo de **Rankine** no plano vertical pela extremidade do talão, ativo
+  ou **em repouso** (Jaky), com **terrapleno inclinado** (β ≤ φ, empuxo paralelo
+  ao talude)
+- [x] **Água**: nível atrás do muro ⇒ solo submerso abaixo dele, pressão
+  hidrostática e **subpressão** na base; sem água, a nota de drenagem
+  (barbacãs e colchão drenante) vai para o desenho
+- [x] **Sobrecarga** no terrapleno entra no empuxo e não como peso
+  estabilizante; padrão de 20 kN/m² (NBR 11682), com aviso quando menor
+- [x] **Tombamento ≥ 2,0 e deslizamento ≥ 1,5** (NBR 11682), editáveis
+- [x] **Tensões na base** (NBR 6122 §7.6.2) sem e com a sobrecarga sobre o
+  talão: σmáx ≤ σadm e pelo menos 2/3 da base comprimida; fora do terço
+  central vira atenção
+- [x] **Dente** sob a base e **empuxo passivo** (não conta · só no dente ·
+  altura toda), dividido por um redutor (padrão 2); terra na frente do muro
+- [x] **Concreto (NBR 6118)**: fuste, talão, ponta e dente como balanços —
+  flexão, armadura mínima, cortante sem estribos (§19.4.1) e **fissuração** na
+  combinação frequente (aumenta a armadura até wk caber no limite da classe de
+  agressividade); distribuição pela tabela 19.1; ancoragem do fuste na base
+
+**Saídas**
+- [x] **Desenho da seção** com as armaduras N1…N10, cotas, diagrama do empuxo,
+  tensões na base, **quadro de ferros** e quadro das verificações — na janela
+  do muro, em Pranchas (avulso e na composição), em **DXF** e em **PDF** com
+  moldura e carimbo
+- [x] **Memorial**: seção 12.3 do memorial do edifício e **memorial avulso do
+  muro** (dados, quadro de forças, verificações com as contas, diagrama de
+  pressão, dimensionamento das seções, quadro de ferros)
+- [x] Quantitativos do muro: aço por posição, concreto e fôrma
+
+**Corrigido junto**
+- [x] A ferramenta **Alvenaria estrutural** não aceitava os cliques na planta e
+  o atalho M do rótulo não existia — os dois funcionam
+- [x] Texto alinhado à direita nos desenhos em PDF saía centralizado
+
+**Fora desta versão**
+- [ ] Solo em camadas (hoje: um solo no terrapleno e outro no apoio)
+- [ ] Muro de subsolo travado pelas lajes (hoje: muro em balanço; o empuxo em
+  repouso já existe)
+- [ ] Fuste de espessura variável e contrafortes
+- [ ] Estabilidade global do talude, recalques e sismo
+- [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
+
 ## v0.2.68 — Issue #38: estribos das vigas com passo uniforme ou variável por faixas
 
 > O programa adotava um passo de estribo só por vão, o da seção mais
@@ -883,7 +946,7 @@
   pressão e a resultante
 
 **Fora desta versão (continua na #32)**
-- [ ] Muro de arrimo com tela (o cálculo existe no motor) e pressão de água
+- [x] Muro de arrimo com tela e pressão de água — feito na v0.2.69 (#36)
 - [ ] Pilares inclinados
 - [ ] Detalhamento das armaduras no nó viga–pilar (na #25)
 - [ ] Desenhar a região poligonal arrastando os vértices na planta

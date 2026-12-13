@@ -15,13 +15,14 @@ import {
   type SlabInstance,
 } from './buildGeometry'
 
-type SolidKind = 'column' | 'beam' | 'slab' | 'loadRegion'
+type SolidKind = 'column' | 'beam' | 'slab' | 'loadRegion' | 'retainingWall'
 
 const BASE_COLOR: Record<SolidKind, string> = {
   column: '#9aa2b1',
   beam: '#8d95a6',
   slab: '#6f7889',
   loadRegion: '#a09884',
+  retainingWall: '#a8977f',
 }
 
 /** fundações: concreto mais escuro; âmbar/vermelho sinalizam atenção/falha */
@@ -46,6 +47,7 @@ const HOVER_COLOR: Record<SolidKind, string> = {
   beam: lighten(BASE_COLOR.beam),
   slab: lighten(BASE_COLOR.slab),
   loadRegion: lighten(BASE_COLOR.loadRegion),
+  retainingWall: lighten(BASE_COLOR.retainingWall),
 }
 
 const SEL_COLOR = '#4da3ff' // var(--sel)

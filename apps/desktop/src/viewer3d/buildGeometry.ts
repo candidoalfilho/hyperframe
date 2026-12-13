@@ -5,6 +5,8 @@ import {
   columnHalfExtents,
   foundationShape,
   pointInPolygon,
+  retainingWallLevelIds,
+  retainingWallPlan,
   slabOpeningPolygons,
   type FoundationResultItem,
   type Project,
@@ -19,7 +21,7 @@ import {
 
 export interface BoxInstance {
   key: string
-  kind: 'column' | 'beam'
+  kind: 'column' | 'beam' | 'retainingWall'
   /** id do elemento de modelagem (seleção destaca o elemento inteiro) */
   id: string
   /** índices de nível tocados — p/ "isolar pavimento ativo" */
@@ -144,6 +146,29 @@ export function buildBoxes(project: Project): BoxInstance[] {
       }
     }
   })
+
+  // ---- muros de arrimo (issue #36): fuste, base e dente por trecho ----
+  for (const w of project.retainingWalls ?? []) {
+    const lv = retainingWallLevelIds(project, w).map((id) => levelIdx.get(id) ?? 0)
+    retainingWallPlan(w).forEach((sg, sIdx) => {
+      const mid = { x: (sg.a.x + sg.b.x) / 2, y: (sg.a.y + sg.b.y) / 2 }
+      const part = (tag: string, off: [number, number], zBot: number, h: number) => {
+        const c = (off[0] + off[1]) / 2
+        boxes.push({
+          key: `rw:${w.id}:${sIdx}:${tag}`,
+          kind: 'retainingWall',
+          id: w.id,
+          levels: lv,
+          position: [mid.x + sg.n.x * c, zBot + h / 2, -(mid.y + sg.n.y * c)],
+          rotationY: sg.angle,
+          size: [sg.length, h, off[1] - off[0]],
+        })
+      }
+      part('fuste', sg.stemOff, w.elevation, w.height)
+      part('base', sg.baseOff, w.elevation - w.baseH, w.baseH)
+      if (sg.keyOff && w.key) part('dente', sg.keyOff, w.elevation - w.baseH - w.key.depth, w.key.depth)
+    })
+  }
 
   // ---- vigas: uma caixa por trecho da polilinha (seção do trecho) ----
   project.levels.forEach((level, li) => {

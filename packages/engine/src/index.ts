@@ -344,9 +344,40 @@ export {
 export { designCaisson, type CaissonInput, type CaissonResult } from './nbr/nbr6122/caisson'
 export {
   designRetainingWall,
+  rankineKa,
+  rankineKp,
+  jakyK0,
+  lateralThrust,
+  basePressure,
+  pickWallBars,
+  secondarySteel,
+  suggestRetainingGeometry,
+  sizeRetainingBase,
+  GAMMA_WATER,
+  WALL_BAR_DIAMETERS,
   type RetainingWallInput,
   type RetainingWallOutput,
+  type RetainingWallKey,
+  type EarthPressureState,
+  type PassiveMode,
+  type LateralThrust,
+  type ThrustPart,
+  type WallForceRow,
+  type BasePressure,
+  type WallSectionDesign,
+  type WallMesh,
 } from './geotech/retainingWall'
+export {
+  designRetainingWallOf,
+  runRetainingWalls,
+  retainingWallInput,
+  retainingWallBars,
+  retainingWallLength,
+  retainingWallCover,
+  retainingWallPlan,
+  retainingWallLevelIds,
+  type RetainingWallPlanSeg,
+} from './design/retainingRun'
 export { designRaft, type RaftInput, type RaftOutput } from './geotech/raft'
 export {
   designStrapBeam,
@@ -377,6 +408,7 @@ export { writeDxf, writeDxfBytes } from './dxf/write'
 export { decodeDxfBytes, decodeDxfText, dxfSafeText, encodeDxf } from './dxf/encoding'
 
 export { buildMemorialPdf, type MemorialOptions } from './report/memorial'
+export { buildRetainingWallPdf, writeRetainingWalls } from './report/retainingMemo'
 export {
   MEMORIAL_DIAGRAMS,
   MEMORIAL_SECTIONS,
@@ -412,6 +444,12 @@ export { modulateWall, lintelLength, BLOCK } from './nbr/nbr16868/modulation'
 export { archEffect } from './nbr/nbr16868/masonry'
 export { masonryWallStackLoads } from './design/masonryRun'
 export { buildMasonryElevationDrawing } from './drawing/masonryElevation'
+export {
+  buildRetainingWallDrawing,
+  retainingBarRows,
+  retainingBarTag,
+  retainingCheckRows,
+} from './drawing/retainingWall'
 export {
   SHEET_FORMATS,
   STANDARD_SCALES,

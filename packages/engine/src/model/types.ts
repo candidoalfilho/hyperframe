@@ -333,6 +333,68 @@ export interface MasonryWall {
 }
 
 /**
+ * MURO DE ARRIMO à flexão (issue #36): perfil em L ou T invertido lançado em
+ * planta pelo eixo do fuste. É um elemento isolado — não entra no pórtico; o
+ * dimensionamento é por metro de muro (geotech/retainingWall.ts).
+ */
+export interface RetainingWall {
+  id: string
+  /** MA1, MA2… */
+  name: string
+  /** eixo do fuste em planta, m */
+  path: Vec2[]
+  /** lado do terrapleno em relação ao sentido do traçado */
+  soilSide: 'left' | 'right'
+  /** cota do topo da base (pé do fuste), m */
+  elevation: number
+  /** altura do fuste acima da base = altura de terra contida, m */
+  height: number
+  /** espessura do fuste, m */
+  stemT: number
+  /** largura total da base, m */
+  baseB: number
+  /** comprimento da ponta (lado oposto ao terrapleno), m */
+  toe: number
+  /** altura da base, m */
+  baseH: number
+  /**
+   * dente de ancoragem sob a base: altura, largura e posição da face da frente
+   * a partir da extremidade da ponta (ausente = alinhado à face externa do fuste)
+   */
+  key?: { depth: number; width: number; x?: number }
+  /** terra na frente do muro, acima do topo da base, m */
+  frontFill?: number
+  /** terrapleno: peso específico natural e saturado, kN/m³ */
+  gammaSoil: number
+  gammaSat?: number
+  /** ângulo de atrito do terrapleno, graus */
+  phiDeg: number
+  /** inclinação do terrapleno, graus (ausente = horizontal) */
+  betaDeg?: number
+  /** sobrecarga no terrapleno, kN/m² */
+  q: number
+  /** empuxo ativo (padrão) ou em repouso (muro que não pode se deslocar) */
+  state?: 'ativo' | 'repouso'
+  /** nível d'água atrás do muro acima da face inferior da base, m (ausente/0 = drenado) */
+  waterHeight?: number
+  /** solo de apoio: ângulo de atrito (ausente = o do terrapleno), graus */
+  phiBaseDeg?: number
+  /** atrito base–solo, tan δ (ausente = tan φ do solo de apoio: base concretada contra o solo) */
+  mu?: number
+  /** tensão admissível do solo de apoio, kPa (ausente = a do projeto) */
+  sigmaAdm?: number
+  /** empuxo passivo na frente: não conta (padrão), só no dente ou na altura toda */
+  passive?: 'nao' | 'dente' | 'total'
+  /** divisor do empuxo passivo (ausente = 2) */
+  passiveReduction?: number
+  /** fatores de segurança mínimos (ausentes = 2,0 e 1,5 — NBR 11682) */
+  fsOverturnMin?: number
+  fsSlidingMin?: number
+  /** cobrimento, m (ausente = o de viga da classe de agressividade, mínimo 3 cm) */
+  cover?: number
+}
+
+/**
  * Carga concentrada ou linear aplicada SOBRE A LAJE (issue #8): equipamento,
  * pé de reservatório, parede apoiada na laje. A laje a que pertence é a que
  * contém o ponto (uma linha que cruza duas lajes é repartida entre elas).
@@ -440,6 +502,8 @@ export type SheetSource =
   | { kind: 'pilares' }
   | { kind: 'pilar-elev'; columnId: string }
   | { kind: 'alv-elev'; wallId: string }
+  /** muro de arrimo: seção com armaduras, diagramas e quadro de ferros */
+  | { kind: 'muro'; wallId: string }
   /** tabela-resumo de aço por bitola */
   | { kind: 'aco' }
   /** tabela de quantitativos (concreto, fôrma, aço) */
@@ -813,6 +877,8 @@ export interface Project {
   rebarOverridesOff?: boolean
   /** ajustes manuais das fundações (por pilar — editor de fundações) */
   foundationOverrides?: FoundationOverride[]
+  /** muros de arrimo (elementos isolados, fora do pórtico) */
+  retainingWalls?: RetainingWall[]
   /** estilo das cotas do usuário (ausente = padrão: cm, traço a 45°) */
   dimStyle?: DimStyle
   /** pranchas compostas: vários desenhos por folha, com posição e escala */
@@ -904,6 +970,7 @@ export type ElementKind =
   | 'loadRegion'
   | 'slabLoad'
   | 'dimension'
+  | 'retainingWall'
 
 export interface ElementRef {
   kind: ElementKind

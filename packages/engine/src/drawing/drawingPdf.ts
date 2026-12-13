@@ -99,8 +99,7 @@ function drawPage(doc: PdfDoc, drawing: Drawing): void {
     const s = style(layer)
     const size = height * PT_PER_M
     const txt = transliterate(t)
-    // 'right' aproximado como 'center' deslocado — casos raros nas pranchas
-    doc.textRotated(X(x), Y(y), txt, size, rotation, 'R', s.gray, align === 'left' ? 'left' : 'center')
+    doc.textRotated(X(x), Y(y), txt, size, rotation, 'R', s.gray, align)
   }
 
   for (const p of drawing.primitives) {

@@ -91,7 +91,10 @@ export default function PreviewLayer({
   }
 
   const isRect = tool === 'slabload' && slabLoadKind === 'rect'
-  if (!isRect && (tool === 'beam' || tool === 'region' || tool === 'mwall' || tool === 'slabload')) {
+  if (
+    !isRect &&
+    (tool === 'beam' || tool === 'region' || tool === 'mwall' || tool === 'rwall' || tool === 'slabload')
+  ) {
     const isRegion = tool === 'region' || (tool === 'slabload' && slabLoadKind === 'poly')
     if (chain.length > 0) {
       const pts = chain.map((p) => `${p.x * k},${-p.y * k}`).join(' ')

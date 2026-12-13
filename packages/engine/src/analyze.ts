@@ -21,6 +21,7 @@ import { runColumnDesign } from './design/columnRun'
 import { runSlabDesign } from './design/slabRun'
 import { runFoundationDesign } from './design/foundationRun'
 import { runMasonry } from './design/masonryRun'
+import { runRetainingWalls } from './design/retainingRun'
 import { runPDelta, type PDeltaDirResult } from './analysis/pdelta'
 import { runBeamService } from './design/serviceRun'
 import { runDetailing } from './design/detailing'
@@ -354,6 +355,7 @@ export function analyze(project: Project): AnalysisResults {
     beamService,
     stairDesign,
     tankDesign,
+    retainingWalls: runRetainingWalls(project),
     fire,
     detailing,
     quantities,

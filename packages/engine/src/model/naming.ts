@@ -24,6 +24,10 @@ export function nextSlabName(project: Project, planId: string): string {
   return `L${nextNumber(plan ? plan.slabs.map((s) => s.name) : [], 'L')}`
 }
 
+export function nextRetainingWallName(project: Project): string {
+  return `MA${nextNumber((project.retainingWalls ?? []).map((w) => w.name), 'MA')}`
+}
+
 const REGION_PREFIX: Record<string, string> = {
   escada: 'ESC',
   reservatorio: 'RES',

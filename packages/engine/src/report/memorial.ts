@@ -11,6 +11,8 @@ import type { LatticeNegativeEnd } from '../nbr/nbr6118/latticeSlab'
 import { A4, textWidth } from './pdf'
 import { CW, Layout, MB, ML, MR, cm2, cmDim, fmt, mm } from './layout'
 import { appendDetailedMemorial, type MemorialDetailOptions } from './memorialDetail'
+import { writeRetainingWalls } from './retainingMemo'
+import { runRetainingWalls } from '../design/retainingRun'
 import type { Project } from '../model/types'
 import type { AnalysisResults } from '../analysis/types'
 import { concreteProps, coverFor, fyd as fydOf } from '../nbr/nbr6118/materials'
@@ -1300,6 +1302,14 @@ export function buildMemorialPdf(
       `Recalque máximo (ELS-QP): ${fmt(si.maxSettlement * 1000, 1)} mm.${distTxt}`,
     )
     for (const n of si.notes) L.para(n, 7.6, 'I', 0.32)
+  }
+
+  // ------------------------------------------------ 12.3 muros de arrimo
+  // sempre a partir do projeto: o muro é isolado e editá-lo não invalida a análise
+  const retaining = runRetainingWalls(project)
+  if (retaining.length > 0) {
+    L.h2('12.3 Muros de arrimo (NBR 11682 / NBR 6122 / NBR 6118)')
+    writeRetainingWalls(L, retaining)
   }
 
   // -------------------------------------------------------------- 13. incêndio
