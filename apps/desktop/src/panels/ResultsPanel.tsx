@@ -32,6 +32,7 @@ import { panelHeightFromPointer, readPanelHeight, writePanelHeight } from './pan
 import { getUiZoom } from '../ui/zoom'
 import { IconClose, IconPrint } from '../components/Icons'
 import PranchasPanel from '../drawings/PranchasPanel'
+import { RetainingWallsTab } from './RetainingWall'
 
 // ---------------------------------------------------------------------------
 // helpers compartilhados do painel
@@ -46,6 +47,7 @@ const TABS: [ResultsTab, string][] = [
   ['reservatorios', 'Reservatórios'],
   ['fundacoes', 'Fundações'],
   ['alvenaria', 'Alvenaria'],
+  ['muros', 'Muros de arrimo'],
   ['incendio', 'Incêndio'],
   ['cargas', 'Caminho das cargas'],
   ['reacoes', 'Reações'],
@@ -3014,6 +3016,7 @@ export default function ResultsPanel() {
         {tab === 'reservatorios' && <ReservatoriosTab results={results} />}
         {tab === 'fundacoes' && <FundacoesTab results={results} project={project} />}
         {tab === 'alvenaria' && <AlvenariaTab results={results} />}
+        {tab === 'muros' && <RetainingWallsTab project={project} />}
         {tab === 'incendio' && <IncendioTab results={results} />}
         {tab === 'cargas' && (
           <LoadPathTab results={results} project={project} onExpand={tall ? undefined : () => setTall(true)} />

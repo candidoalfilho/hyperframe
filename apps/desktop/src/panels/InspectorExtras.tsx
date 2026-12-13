@@ -348,6 +348,7 @@ const KIND_LABEL: Record<ElementRef['kind'], [string, string]> = {
   wallLoad: ['carga de parede', 'cargas de parede'],
   slabLoad: ['carga na laje', 'cargas na laje'],
   dimension: ['cota', 'cotas'],
+  retainingWall: ['muro de arrimo', 'muros de arrimo'],
 }
 
 /** painel da seleção múltipla: mover por valor, girar pilares, excluir */

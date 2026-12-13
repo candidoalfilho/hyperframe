@@ -331,6 +331,30 @@ export const TANK_DEFAULTS = {
   topThickness: 0.1,
 }
 
+/**
+ * Muro de arrimo novo: 2,50 m de terra, solo granular (γ = 18 kN/m³, φ = 30°),
+ * sobrecarga de 20 kN/m² no terrapleno e drenagem garantida.
+ */
+export const RETAINING_DEFAULTS = {
+  height: 2.5,
+  stemT: 0.25,
+  baseB: 2.4,
+  toe: 0.4,
+  baseH: 0.3,
+  frontFill: 0,
+  gammaSoil: 18,
+  gammaSat: 20,
+  phiDeg: 30,
+  betaDeg: 0,
+  q: 20,
+  state: 'ativo' as const,
+  waterHeight: 0,
+  passive: 'nao' as const,
+  passiveReduction: 2,
+  fsOverturnMin: 2,
+  fsSlidingMin: 1.5,
+}
+
 // ---------------------------------------------------------------------------
 // Regiões de carga (escada, reservatório…)
 // ---------------------------------------------------------------------------

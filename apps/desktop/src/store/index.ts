@@ -12,6 +12,10 @@ import {
   dimStyleOf,
   refreshDimensions,
   nextBeamName,
+  nextRetainingWallName,
+  runRetainingWalls,
+  RETAINING_DEFAULTS,
+  type RetainingWall,
   nextColumnName,
   nextPlanName,
   nextRegionName,
@@ -76,6 +80,7 @@ export type Tool =
   | 'wall'
   | 'region'
   | 'mwall'
+  | 'rwall'
   | 'measure'
   | 'slabload'
   | 'dim'
@@ -104,6 +109,7 @@ export type ResultsTab =
   | 'reservatorios'
   | 'fundacoes'
   | 'alvenaria'
+  | 'muros'
   | 'incendio'
   | 'cargas'
   | 'reacoes'
@@ -331,6 +337,12 @@ export interface HFState {
   addMasonryWallPath: (path: Vec2[]) => void
   updateMasonryWall: (id: string, patch: Partial<Omit<MasonryWall, 'id'>>) => void
   deleteMasonryWall: (id: string) => void
+  /**
+   * muro de arrimo (issue #36) pelo eixo do fuste; terrapleno à esquerda do
+   * sentido do traçado. É elemento isolado: não invalida a análise do pórtico.
+   */
+  addRetainingWallPath: (path: Vec2[]) => void
+  updateRetainingWall: (id: string, patch: Partial<Omit<RetainingWall, 'id'>>) => void
   updateBeam: (id: string, patch: Partial<Omit<Beam, 'id'>>) => void
   /** tenta criar laje na face fechada de vigas que contém o ponto */
   addSlabAt: (point: Vec2) => 'ok' | 'no-face' | 'exists'
@@ -476,6 +488,18 @@ function withDetailing(s: HFState, project: Project): Partial<HFState> {
           ),
         }
       : s.results,
+  }
+}
+
+/**
+ * projeto novo com os muros de arrimo redimensionados em linha: são elementos
+ * isolados, então a análise do pórtico continua valendo
+ */
+function withWalls(s: HFState, project: Project): Partial<HFState> {
+  return {
+    project,
+    dirty: true,
+    results: s.results ? { ...s.results, retainingWalls: runRetainingWalls(project) } : s.results,
   }
 }
 
@@ -739,6 +763,7 @@ export const useStore = create<HFState>()(
           ...(plan?.loadRegions ?? []).map((r) => ({ kind: 'loadRegion' as const, id: r.id })),
           ...(plan?.slabLoads ?? []).map((l) => ({ kind: 'slabLoad' as const, id: l.id })),
           ...(plan?.dimensions ?? []).map((d) => ({ kind: 'dimension' as const, id: d.id })),
+          ...(s.project.retainingWalls ?? []).map((w) => ({ kind: 'retainingWall' as const, id: w.id })),
         ]
         set({ multi: refs, selection: refs[refs.length - 1] ?? null })
       },
@@ -908,8 +933,9 @@ export const useStore = create<HFState>()(
         const next = moveInProject(get().project, refs, delta)
         if (next === 'duplicate') return 'duplicate'
         if (next === get().project) return 'ok'
-        // só cotas: é anotação, a análise continua valendo
-        if (refs.every((r) => r.kind === 'dimension')) set({ project: next, dirty: true })
+        // só cotas (anotação) ou muros de arrimo (isolados): a análise continua valendo
+        if (refs.every((r) => r.kind === 'dimension' || r.kind === 'retainingWall'))
+          set({ project: next, dirty: true })
         else set({ project: next, dirty: true, results: null, analysisStatus: 'idle' })
         return 'ok'
       },
@@ -1009,6 +1035,33 @@ export const useStore = create<HFState>()(
           results: null,
           analysisStatus: 'idle',
         })
+      },
+      addRetainingWallPath: (path) => {
+        if (path.length < 2) return
+        const s = get()
+        // a planta de um nível mostra o pé-direito abaixo dele: o muro nasce no
+        // piso de baixo (ou no próprio nível, se for o mais baixo)
+        const sorted = [...s.project.levels].sort((x, y) => x.elevation - y.elevation)
+        const li = sorted.findIndex((l) => l.id === s.activeLevelId)
+        const wall: RetainingWall = {
+          id: uid('rw'),
+          name: nextRetainingWallName(s.project),
+          path,
+          soilSide: 'left',
+          elevation: (sorted[Math.max(li - 1, 0)] ?? sorted[0])?.elevation ?? 0,
+          ...RETAINING_DEFAULTS,
+        }
+        const project = { ...s.project, retainingWalls: [...(s.project.retainingWalls ?? []), wall] }
+        set({ ...withWalls(s, project), selection: { kind: 'retainingWall', id: wall.id }, multi: [] })
+      },
+      updateRetainingWall: (id, patch) => {
+        const s = get()
+        if (!s.project.retainingWalls?.some((w) => w.id === id)) return
+        const project = {
+          ...s.project,
+          retainingWalls: s.project.retainingWalls.map((w) => (w.id === id ? { ...w, ...patch } : w)),
+        }
+        set(withWalls(s, project))
       },
       updateMasonryWall: (id, patch) => {
         const s = get()
@@ -1465,6 +1518,18 @@ export const useStore = create<HFState>()(
           })
           return
         }
+        if (ref.kind === 'retainingWall') {
+          // elemento isolado: sai sem invalidar a análise do pórtico
+          set({
+            ...withWalls(s, {
+              ...project,
+              retainingWalls: (project.retainingWalls ?? []).filter((w) => w.id !== ref.id),
+            }),
+            selection: s.selection?.id === ref.id ? null : s.selection,
+            multi: s.multi.filter((r) => r.id !== ref.id),
+          })
+          return
+        }
         if (ref.kind === 'column') {
           project = { ...project, columns: project.columns.filter((c) => c.id !== ref.id) }
         } else {
@@ -1513,11 +1578,17 @@ export const useStore = create<HFState>()(
         const walls = ids('wallLoad')
         const sLoads = ids('slabLoad')
         const dims = ids('dimension')
-        // só cotas na seleção: a análise continua valendo
-        const onlyDims = refs.every((r) => r.kind === 'dimension')
+        const rWalls = ids('retainingWall')
+        // só cotas ou muros de arrimo na seleção: a análise continua valendo
+        const onlyDims = refs.every((r) => r.kind === 'dimension' || r.kind === 'retainingWall')
+        const retainingWalls = s.project.retainingWalls?.filter((w) => !rWalls.has(w.id))
         set({
+          ...(onlyDims && s.results && rWalls.size > 0
+            ? { results: { ...s.results, retainingWalls: (s.results.retainingWalls ?? []).filter((r) => !rWalls.has(r.wallId)) } }
+            : {}),
           project: {
             ...s.project,
+            ...(retainingWalls ? { retainingWalls } : {}),
             columns: s.project.columns.filter((c) => !cols.has(c.id)),
             plans: s.project.plans.map((pl) => ({
               ...pl,

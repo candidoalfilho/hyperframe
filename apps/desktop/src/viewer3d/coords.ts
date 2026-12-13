@@ -1,4 +1,4 @@
-import type { Project, Vec2 } from '@hyperframe/engine'
+import { retainingWallPlan, type Project, type Vec2 } from '@hyperframe/engine'
 
 /**
  * Mapeamento de coordenadas — projeto (x, y em planta; cota = elevação, m)
@@ -45,6 +45,9 @@ export function computeBounds(project: Project): SceneBounds {
     for (const b of plan.beams) for (const p of b.path) add(p)
     for (const s of plan.slabs) for (const p of s.polygon) add(p)
   }
+  for (const w of project.retainingWalls ?? []) {
+    for (const sg of retainingWallPlan(w)) for (const p of sg.base) add(p)
+  }
   // sem elementos: usa a grelha de eixos como referência
   if (!Number.isFinite(minX)) {
     for (const a of project.grid.xAxes) add({ x: a.pos, y: 0 })
@@ -56,7 +59,10 @@ export function computeBounds(project: Project): SceneBounds {
     minY = -5
     maxY = 5
   }
-  const elevs = project.levels.map((l) => l.elevation)
+  const elevs = [
+    ...project.levels.map((l) => l.elevation),
+    ...(project.retainingWalls ?? []).flatMap((w) => [w.elevation - w.baseH - (w.key?.depth ?? 0), w.elevation + w.height]),
+  ]
   const minE = Math.min(0, ...elevs)
   const maxE = Math.max(3, ...elevs)
 

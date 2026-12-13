@@ -10,6 +10,8 @@ import {
   buildFoundationPlanDrawing,
   buildLoadPlanDrawing,
   buildMasonryElevationDrawing,
+  buildRetainingWallDrawing,
+  designRetainingWallOf,
   buildSectionCutDrawing,
   buildSlabRebarDrawing,
   composeSheet,
@@ -30,7 +32,18 @@ import SheetComposer from './SheetComposer'
  * (formatos A0–A4, escala automática ou fixa).
  */
 
-type Tipo = 'forma' | 'corte' | 'cargas' | 'fundacoes' | 'fundacoes-det' | 'lajes' | 'vigas' | 'pilares' | 'pilar-elev' | 'alv-elev'
+type Tipo =
+  | 'forma'
+  | 'corte'
+  | 'cargas'
+  | 'fundacoes'
+  | 'fundacoes-det'
+  | 'lajes'
+  | 'vigas'
+  | 'pilares'
+  | 'pilar-elev'
+  | 'alv-elev'
+  | 'muro'
 
 /** nome de arquivo seguro: minúsculas, sem acentos, hifens */
 function slug(s: string): string {
@@ -55,6 +68,7 @@ const TITLES: Record<Tipo, string> = {
   pilares: 'Pilares — seções e armaduras',
   'pilar-elev': 'Pilar — elevação executiva',
   'alv-elev': 'Alvenaria — elevação de parede',
+  muro: 'Muro de arrimo — seção e armaduras',
 }
 
 export default function PranchasPanel() {
@@ -68,6 +82,7 @@ export default function PranchasPanel() {
   const [beamId, setBeamId] = useState('')
   const [colId, setColId] = useState('')
   const [mwId, setMwId] = useState('')
+  const [rwId, setRwId] = useState('')
   const [cutDir, setCutDir] = useState<'x' | 'y'>('x')
   const [cutAxisId, setCutAxisId] = useState('')
   const [withSheet, setWithSheet] = useState(false)
@@ -122,6 +137,8 @@ export default function PranchasPanel() {
     [project],
   )
   const effectiveMw = mwOptions.find((o) => o.id === mwId) ?? mwOptions[0] ?? null
+  const rwOptions = project.retainingWalls ?? []
+  const effectiveRw = rwOptions.find((o) => o.id === rwId) ?? rwOptions[0] ?? null
 
   const content = useMemo<Drawing | null>(() => {
     try {
@@ -145,6 +162,9 @@ export default function PranchasPanel() {
       }
       if (tipo === 'alv-elev') {
         return effectiveMw ? buildMasonryElevationDrawing(project, effectiveMw.wall) : null
+      }
+      if (tipo === 'muro') {
+        return effectiveRw ? buildRetainingWallDrawing(designRetainingWallOf(project, effectiveRw)) : null
       }
       if (!results) return null
       if (tipo === 'cargas') return buildLoadPlanDrawing(project, results.foundationLoads)
@@ -177,7 +197,7 @@ export default function PranchasPanel() {
     } catch {
       return null
     }
-  }, [tipo, project, results, effectivePlanId, effectiveBeam, cutDir, effectiveCutAxis, effectiveCol, effectiveMw, userDims, axisDims])
+  }, [tipo, project, results, effectivePlanId, effectiveBeam, cutDir, effectiveCutAxis, effectiveCol, effectiveMw, effectiveRw, userDims, axisDims])
 
   const sheet = useMemo(() => {
     if (!content) return null
@@ -189,6 +209,8 @@ export default function PranchasPanel() {
             ? effectiveBeam?.label
             : tipo === 'alv-elev'
               ? effectiveMw?.name
+              : tipo === 'muro'
+              ? effectiveRw?.name
               : tipo === 'pilar-elev'
               ? effectiveCol?.name
               : tipo === 'corte'
@@ -212,7 +234,7 @@ export default function PranchasPanel() {
     } catch {
       return null
     }
-  }, [content, format, scaleOpt, tipo, project, effectivePlanId, effectiveBeam, effectiveCutAxis])
+  }, [content, format, scaleOpt, tipo, project, effectivePlanId, effectiveBeam, effectiveCutAxis, effectiveCol, effectiveMw, effectiveRw])
 
   const drawing = withSheet ? (sheet?.drawing ?? null) : content
 
@@ -223,6 +245,8 @@ export default function PranchasPanel() {
         ? effectiveBeam?.label ?? 'viga'
         : tipo === 'alv-elev'
           ? effectiveMw?.name ?? 'parede'
+          : tipo === 'muro'
+          ? effectiveRw?.name ?? 'muro'
           : tipo === 'pilar-elev'
           ? effectiveCol?.name ?? 'pilar'
           : tipo === 'corte'
@@ -267,6 +291,8 @@ export default function PranchasPanel() {
       ? 'Nenhuma planta de forma no projeto.'
       : tipo === 'corte'
         ? 'Defina eixos no projeto p/ posicionar o corte.'
+        : tipo === 'muro'
+          ? 'Nenhum muro de arrimo no projeto.'
         : 'Rode a análise para gerar as pranchas.'
 
   const modeBar = (
@@ -344,6 +370,9 @@ export default function PranchasPanel() {
           </option>
           <option value="alv-elev" disabled={mwOptions.length === 0}>
             Alvenaria — elevação
+          </option>
+          <option value="muro" disabled={rwOptions.length === 0}>
+            Muro de arrimo
           </option>
         </select>
 
@@ -428,6 +457,21 @@ export default function PranchasPanel() {
             </span>
             <select className="select" value={effectiveMw?.id ?? ''} onChange={(e) => setMwId(e.target.value)}>
               {mwOptions.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+
+        {tipo === 'muro' && rwOptions.length > 0 && (
+          <>
+            <span className="faint" style={{ fontSize: 11, marginLeft: 10 }}>
+              Muro
+            </span>
+            <select className="select" value={effectiveRw?.id ?? ''} onChange={(e) => setRwId(e.target.value)}>
+              {rwOptions.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
                 </option>

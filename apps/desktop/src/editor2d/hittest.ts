@@ -8,7 +8,9 @@ import {
   type DimStyle,
   type Dimension,
   type ElementRef,
+  retainingWallPlan,
   type LoadRegion,
+  type RetainingWall,
   type Slab,
   type SlabLoad,
   type Vec2,
@@ -50,6 +52,8 @@ export interface HitContext {
   /** cotas do usuário (com o estilo do projeto) — só se as cotas estão visíveis */
   dimensions?: Dimension[]
   dimStyle?: DimStyle
+  /** muros de arrimo visíveis na planta ativa */
+  retainingWalls?: RetainingWall[]
   showLoads: boolean
   showSlabs: boolean
   /** px por metro — p/ tolerância mínima de 8 px nas vigas */
@@ -90,8 +94,8 @@ export function wallLoadOnBeamAt(p: Vec2, ctx: HitContext, beamId: string): Wall
 }
 
 /**
- * hit-test com prioridade: pilares > cotas > cargas sobre laje > regiões de carga > vigas > cargas de
- * parede > lajes. A VIGA vem antes da carga de parede desenhada sobre ela —
+ * hit-test com prioridade: pilares > cotas > cargas sobre laje > regiões de carga > vigas > muros de
+ * arrimo > cargas de parede > lajes. A VIGA vem antes da carga de parede desenhada sobre ela —
  * a carga é alcançada clicando ao lado da viga (rótulo) ou clicando de novo
  * na viga já selecionada (ver Editor2D) e pelo painel da viga.
  */
@@ -153,6 +157,13 @@ export function hitTest(p: Vec2, ctx: HitContext): ElementRef | null {
     }
   }
   if (bestBeam) return { kind: 'beam', id: bestBeam.id }
+
+  // muros de arrimo — qualquer ponto sobre a base (fuste incluído)
+  for (const w of ctx.retainingWalls ?? []) {
+    if (retainingWallPlan(w).some((sg) => pointInPolygon(p, sg.base))) {
+      return { kind: 'retainingWall', id: w.id }
+    }
+  }
 
   // cargas de parede — faixa ao lado da viga hospedeira (rótulo), até 0,45 m
   if (ctx.showLoads && ctx.wallLoads.length > 0) {
@@ -248,6 +259,13 @@ export function marqueeHits(r: WorldRect, crossing: boolean, ctx: HitContext): E
           : !!l.b && segHitsRect(l.a, l.b, r))
       if (full || touch) out.push({ kind: 'slabLoad', id: l.id })
     }
+  }
+  for (const w of ctx.retainingWalls ?? []) {
+    const segs = retainingWallPlan(w)
+    if (segs.length === 0) continue
+    const full = segs.every((sg) => sg.base.every((q) => inRect(q, r)))
+    const touch = crossing && segs.some((sg) => sg.base.some((q, i) => segHitsRect(q, sg.base[(i + 1) % 4], r)))
+    if (full || touch) out.push({ kind: 'retainingWall', id: w.id })
   }
   // cotas: pela linha de cota principal
   if (ctx.dimensions && ctx.dimStyle) {

@@ -108,6 +108,15 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   τRd1 = 794 kPa < τSd1 = 1384 kPa ⇒ exige armadura)
 - Consistência: pilar interno à laje sem viga (laje lisa não modelada) e pilar-parede
   (b/h ≥ 5) apontados
+- Muro de arrimo (v0.2.69): âncora à mão, fuste 2,70 × 0,25, base 2,00 × 0,30 (ponta 0,50),
+  γ = 18, φ = 30° (Ka = 1/3), q = 10, μ = 0,5 — Eh = 27 + 10 = 37 kN/m; ΣV = 92,6 kN/m;
+  Mest = 109,1 e Mtomb = 42,0 ⇒ FS tombamento 2,60; FS deslizamento 1,25; σ = 84,6 / 8,0 kPa
+  sem a sobrecarga no talão e 83,9 / 21,3 com ela; fuste Mk = 31,8 kN·m/m. Com água a 1,50 m
+  num plano de 3 m: solo 24,0 kN/m a 1,06 m, água 11,25 kN/m, subpressão 15 kN/m. Ka(30°, 20°)
+  = 0,414 e Ka = cos β quando β = φ; K0 = 0,5; dente de 40 cm com passivo/2 = 5,4 kN/m.
+  200 muros ao acaso: a base sugerida sempre fecha tombamento, deslizamento e tensão, e as
+  tensões na base devolvem a resultante vertical. Fatores e sobrecarga mínima da NBR 11682
+  conferidos em fontes secundárias (teses e memoriais), não no texto da norma
 - Estribos por faixas (v0.2.68): âncora à mão, viga 20×50, d = 45 cm, C25 — Vc = 69,25 kN,
   VRd2 = 390,5 kN, (Asw/s)mín = 2,05 cm²/m; Vd = 180 kN ⇒ 6,29 cm²/m ⇒ φ5 daria 6,2 cm e
   φ6,3 daria 9,9 cm (< 10) ⇒ φ8 c/ 15; faixa central com Vd = 57 kN < Vc ⇒ mínima, manda

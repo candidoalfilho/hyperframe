@@ -185,6 +185,14 @@ export default function App() {
         case 'T':
           s.setTool('dim')
           break
+        case 'a':
+        case 'A':
+          s.setTool('rwall')
+          break
+        case 'm':
+        case 'M':
+          s.setTool('mwall')
+          break
         case 'Delete':
         case 'Backspace':
           s.deleteSelected()

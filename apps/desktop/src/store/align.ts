@@ -7,7 +7,7 @@ import { columnHalfExtents, type Column, type Project, type Vec2 } from '@hyperf
  */
 
 export interface GeoRef {
-  kind: 'column' | 'beam' | 'slab' | 'wallLoad' | 'loadRegion' | 'mwall' | 'slabLoad' | 'dimension'
+  kind: 'column' | 'beam' | 'slab' | 'wallLoad' | 'loadRegion' | 'mwall' | 'slabLoad' | 'dimension' | 'retainingWall'
   id: string
 }
 
@@ -129,6 +129,14 @@ export function moveInProject(p: Project, refs: GeoRef[], delta: Vec2): Project 
     ...p,
     columns: p.columns.map((c) => (has(refs, 'column', c.id) ? { ...c, pos: shift(c.pos) } : c)),
     plans,
+    // muros de arrimo: só os selecionados se movem (elementos isolados)
+    ...(p.retainingWalls
+      ? {
+          retainingWalls: p.retainingWalls.map((w) =>
+            has(refs, 'retainingWall', w.id) ? { ...w, path: w.path.map(shift) } : w,
+          ),
+        }
+      : {}),
   }
 }
 
@@ -152,6 +160,10 @@ const boxOf = (pts: Vec2[]): Box => ({
  * possa alinhar (laje, carga de parede) ou inexistente.
  */
 export function elementBounds(p: Project, ref: GeoRef): Box | null {
+  if (ref.kind === 'retainingWall') {
+    const w = p.retainingWalls?.find((x) => x.id === ref.id)
+    return w ? boxOf(w.path) : null
+  }
   if (ref.kind === 'column') {
     const c = p.columns.find((x) => x.id === ref.id)
     if (!c) return null

@@ -18,6 +18,8 @@ import { buildFoundationDetailDrawing } from './foundationDetail'
 import { buildFoundationPlanDrawing } from './foundationPlan'
 import { buildLoadPlanDrawing } from './loadPlan'
 import { buildMasonryElevationDrawing } from './masonryElevation'
+import { buildRetainingWallDrawing } from './retainingWall'
+import { designRetainingWallOf } from '../design/retainingRun'
 import { buildSectionCutDrawing } from './sectionCut'
 import { buildSlabRebarDrawing } from './slabRebar'
 import {
@@ -94,6 +96,8 @@ export function sheetSourceLabel(project: Project, src: SheetSource): string {
       }
       return 'Parede ?'
     }
+    case 'muro':
+      return `Muro de arrimo ${project.retainingWalls?.find((w) => w.id === src.wallId)?.name ?? '?'} — seção e armaduras`
     case 'aco':
       return 'Resumo de aço'
     case 'quantitativos':
@@ -115,6 +119,8 @@ export function sheetSourceKey(src: SheetSource): string {
       return `pilar-elev:${src.columnId}`
     case 'alv-elev':
       return `alv-elev:${src.wallId}`
+    case 'muro':
+      return `muro:${src.wallId}`
     default:
       return src.kind
   }
@@ -140,6 +146,7 @@ export const SHEET_SOURCE_GROUPS = [
   'Fundações',
   'Cortes',
   'Alvenaria',
+  'Muros de arrimo',
   'Tabelas',
 ] as const
 
@@ -175,6 +182,7 @@ export function sheetSourceOptions(project: Project, results: AnalysisResults | 
   for (const pl of project.plans) {
     for (const w of byName(pl.masonryWalls ?? [])) add('Alvenaria', { kind: 'alv-elev', wallId: w.id }, pl.id)
   }
+  for (const w of byName(project.retainingWalls ?? [])) add('Muros de arrimo', { kind: 'muro', wallId: w.id })
   if (results) {
     add('Tabelas', { kind: 'aco' })
     add('Tabelas', { kind: 'quantitativos' })
@@ -203,6 +211,11 @@ export function buildSourceDrawing(
           if (w) return buildMasonryElevationDrawing(project, w)
         }
         return null
+      }
+      case 'muro': {
+        // elemento isolado: o dimensionamento não depende da análise do pórtico
+        const w = project.retainingWalls?.find((x) => x.id === src.wallId)
+        return w ? buildRetainingWallDrawing(designRetainingWallOf(project, w)) : null
       }
     }
     if (!results) return null

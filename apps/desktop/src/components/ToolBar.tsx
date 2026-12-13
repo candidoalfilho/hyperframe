@@ -12,6 +12,7 @@ import {
   IconRuler,
   IconSlabLoad,
   IconDimension,
+  IconRetainingWall,
 } from './Icons'
 
 const tools: { id: Tool; title: string; icon: (p: { size?: number }) => JSX.Element }[] = [
@@ -34,6 +35,12 @@ const tools: { id: Tool; title: string; icon: (p: { size?: number }) => JSX.Elem
     id: 'mwall',
     title: 'Alvenaria estrutural (M) — parede NBR 16868: clique nos pontos, Enter finaliza',
     icon: IconMasonry,
+  },
+  {
+    id: 'rwall',
+    title:
+      'Muro de arrimo (A) — clique os pontos do eixo do fuste, Enter finaliza · terrapleno à esquerda do sentido do traçado (inverte no painel)',
+    icon: IconRetainingWall,
   },
   {
     id: 'region',

@@ -81,6 +81,14 @@ export const IconMasonry = (p: P) => (
   </svg>
 )
 
+/** muro de arrimo: seção em L com o terreno atrás */
+export const IconRetainingWall = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M9 4h3v13h8v3H4v-3h5z" />
+    <path d="M14 7l3-2M14 11l4-3M14 15l5-4" opacity={0.7} />
+  </svg>
+)
+
 export const IconTrash = (p: P) => (
   <svg {...base(p)}>
     <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />

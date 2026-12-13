@@ -5,7 +5,7 @@ macOS + Windows (Tauri) e navegador. Alternativa moderna e aberta aos softwares
 estruturais tradicionais do mercado — **100% open source**, com binários por
 sistema e código-fonte no site.
 
-![status](https://img.shields.io/badge/vers%C3%A3o-0.2.68-orange) ![tests](https://img.shields.io/badge/testes-980%20passando-brightgreen)
+![status](https://img.shields.io/badge/vers%C3%A3o-0.2.69-orange) ![tests](https://img.shields.io/badge/testes-1062%20passando-brightgreen)
 
 ## O que já faz (v0.2.52)
 
@@ -81,6 +81,11 @@ sistema e código-fonte no site.
 - **Interação solo-estrutura**: sondagem SPT por camadas → **molas de apoio CRV/CRH**
   (Es = α·K·NSPT — Teixeira & Godoy p/ sapatas; **Aoki–Velloso** p/ estacas), re-análise
   do pórtico sobre apoios elásticos, **recalques ELS-QP** e distorções angulares
+- **Muro de arrimo (NBR 11682 / NBR 6122 / NBR 6118)**: muro de flexão lançado na planta e
+  calculado na hora, sem rodar a análise — empuxo de Rankine (ativo ou em repouso, terrapleno
+  inclinado), **nível d'água com subpressão**, sobrecarga, **tombamento, deslizamento e tensões
+  na base**, dente e empuxo passivo, armaduras de fuste/talão/ponta com fissuração; **desenho da
+  seção com quadro de ferros** (DXF e PDF), memorial próprio e muro no 3D
 - **Incêndio (NBR 14432 + NBR 15200)**: TRRF automático por ocupação×altura, manual (por edificação ou grupo de elementos) ou **edificação isenta** com norma, item e justificativa registrados no memorial; resultado por elemento em atende / não atende / isento / não verificado; método
   tabular p/ vigas e lajes, método analítico p/ pilares — aba própria e relatório
 - **Pranchas e detalhamento**: planta de forma (cotas entre eixos), **corte

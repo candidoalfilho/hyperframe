@@ -213,17 +213,17 @@ export class PdfDoc {
     angleDeg: number,
     font: PdfFont = 'R',
     gray = 0,
-    align: 'left' | 'center' = 'left',
+    align: 'left' | 'center' | 'right' = 'left',
   ): void {
     const a = (angleDeg * Math.PI) / 180
     const c = Math.cos(a)
     const sn = Math.sin(a)
     let tx = x
     let ty = y
-    if (align === 'center') {
-      const w = textWidth(s, size)
-      tx -= (w / 2) * c
-      ty -= (w / 2) * sn
+    if (align !== 'left') {
+      const w = textWidth(s, size) * (align === 'center' ? 0.5 : 1)
+      tx -= w * c
+      ty -= w * sn
     }
     const g = gray.toFixed(3)
     this.op(

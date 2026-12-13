@@ -20,6 +20,7 @@ import {
   type Vec2,
   beamPlanOutlines,
   columnFootprint,
+  retainingWallLevelIds,
 } from '@hyperframe/engine'
 import { selectedRefs, useActivePlan, useStore, type AiGhost } from '../store'
 import {
@@ -44,6 +45,7 @@ import FoundationsLayer from './layers/FoundationsLayer'
 import PreviewLayer, { type CursorSnap } from './layers/PreviewLayer'
 import GhostLayer from './layers/GhostLayer'
 import SelectionOverlay from './layers/SelectionOverlay'
+import RetainingWallsLayer from './layers/RetainingWallsLayer'
 import MeasureLayer from './layers/MeasureLayer'
 import RigidArmsLayer from './layers/RigidArmsLayer'
 import SlabLoadsLayer from './layers/SlabLoadsLayer'
@@ -130,7 +132,16 @@ const rectOf = (a: Vec2, b: Vec2): Vec2[] => [
 /** estado de um arrasto de elemento (ferramenta selecionar) */
 interface DragState {
   /** 'group' = conjunto selecionado · 'marquee' = janela de seleção no vazio */
-  kind: 'column' | 'beam' | 'loadRegion' | 'slabLoad' | 'dimension' | 'mwall' | 'group' | 'marquee'
+  kind:
+    | 'column'
+    | 'beam'
+    | 'loadRegion'
+    | 'slabLoad'
+    | 'dimension'
+    | 'mwall'
+    | 'rwall'
+    | 'group'
+    | 'marquee'
   id: string
   name: string
   /** ponto de mundo onde o arrasto começou */
@@ -176,6 +187,17 @@ export default function Editor2D() {
       .findIndex((l) => l.id === s.activeLevelId),
   )
   const plan = useActivePlan()
+  // muros de arrimo: escopo de projeto; aparecem nas plantas entre a base e o topo
+  const allRetaining = useStore((s) => s.project.retainingWalls)
+  const levels = useStore((s) => s.project.levels)
+  const activeLevelId = useStore((s) => s.activeLevelId)
+  const retainingWalls = useMemo(
+    () =>
+      (allRetaining ?? []).filter((w) =>
+        retainingWallLevelIds({ levels }, w).includes(activeLevelId),
+      ),
+    [allRetaining, levels, activeLevelId],
+  )
   // contorno das vigas com os encontros fechados; os pilares escondem o que passa por dentro
   const beamOutlines = useMemo(
     () => beamPlanOutlines(plan?.beams ?? [], columns.map((c) => columnFootprint(c))),
@@ -323,10 +345,13 @@ export default function Editor2D() {
   const finishChain = useCallback(() => {
     const c = chainRef.current
     const t = useStore.getState().tool
-    if (t === 'beam' || t === 'mwall') {
+    if (t === 'beam' || t === 'mwall' || t === 'rwall') {
       if (c.length >= 2) {
         if (t === 'beam') useStore.getState().addBeamPath(c)
-        else useStore.getState().addMasonryWallPath(c)
+        else if (t === 'rwall') {
+          useStore.getState().addRetainingWallPath(c)
+          useStore.getState().setTool('select')
+        } else useStore.getState().addMasonryWallPath(c)
       }
       setChain([])
     } else if (t === 'measure') {
@@ -364,6 +389,7 @@ export default function Editor2D() {
         t !== 'beam' &&
         t !== 'region' &&
         t !== 'mwall' &&
+        t !== 'rwall' &&
         t !== 'measure' &&
         t !== 'slabload' &&
         t !== 'dim'
@@ -419,6 +445,7 @@ export default function Editor2D() {
       tool === 'beam' ||
       tool === 'region' ||
       tool === 'mwall' ||
+      tool === 'rwall' ||
       tool === 'measure' ||
       tool === 'slabload' ||
       tool === 'dim'
@@ -444,6 +471,7 @@ export default function Editor2D() {
     slabLoads: plan?.slabLoads ?? [],
     dimensions: display.showDims ? (plan?.dimensions ?? []) : [],
     dimStyle,
+    retainingWalls,
     showLoads: display.showLoads,
     showSlabs: display.showSlabs,
     k: vp.k,
@@ -502,6 +530,9 @@ export default function Editor2D() {
             } else if (r.kind === 'slabLoad') {
               const l = plan?.slabLoads?.find((x) => x.id === r.id)
               if (l) ghosts.push({ kind: 'beam', pts: slabLoadGhost(l), bw: 0.06, mode: 'add', label: '' })
+            } else if (r.kind === 'retainingWall') {
+              const w = retainingWalls.find((x) => x.id === r.id)
+              if (w) ghosts.push({ kind: 'beam', pts: w.path, bw: w.stemT, mode: 'add', label: '' })
             }
           }
           if (ghosts[0]) ghosts[0] = { ...ghosts[0], label: `mover ${group.length} elementos` }
@@ -562,6 +593,11 @@ export default function Editor2D() {
         } else if (hit.kind === 'slabLoad') {
           const l = plan?.slabLoads?.find((x) => x.id === hit.id)
           if (l) startDrag({ kind: 'slabLoad', id: l.id, name: l.name, path: slabLoadGhost(l), bw: 0.06 })
+        } else if (hit.kind === 'retainingWall') {
+          const w = retainingWalls.find((x) => x.id === hit.id)
+          if (w) {
+            startDrag({ kind: 'rwall', id: w.id, name: w.name, path: w.path.map((p) => ({ ...p })), bw: w.stemT })
+          }
         } else if (hit.kind === 'dimension') {
           // arrastar a cota muda só o afastamento da linha (os pontos ficam)
           const d = plan?.dimensions?.find((x) => x.id === hit.id)
@@ -650,8 +686,11 @@ export default function Editor2D() {
         break
       }
       case 'beam':
+      case 'mwall':
+      case 'rwall':
       case 'region': {
-        if (!plan) break
+        // o muro de arrimo é do projeto (não da planta): vale também na fundação
+        if (!plan && tool !== 'rwall') break
         const pt = effectiveCursor(raw, e.altKey).point
         setChain((c) => {
           const last = c[c.length - 1]
@@ -840,6 +879,8 @@ export default function Editor2D() {
           st.moveLoadRegion(drag.id, drag.proposal)
         } else if (drag.kind === 'slabLoad') {
           st.moveSlabLoad(drag.id, drag.proposal)
+        } else if (drag.kind === 'rwall') {
+          st.moveElements([{ kind: 'retainingWall', id: drag.id }], drag.proposal)
         }
       }
     }
@@ -852,12 +893,23 @@ export default function Editor2D() {
   }
 
   const onDoubleClick = () => {
-    if (tool === 'beam' || tool === 'region' || tool === 'mwall' || tool === 'measure' || tool === 'dim')
+    if (
+      tool === 'beam' ||
+      tool === 'region' ||
+      tool === 'mwall' ||
+      tool === 'rwall' ||
+      tool === 'measure' ||
+      tool === 'dim'
+    )
       finishChain()
   }
 
   // seleção múltipla efetiva (ignora um `multi` antigo que não contém a seleção)
   const groupRefs = useMemo(() => selectedRefs({ selection, multi }), [selection, multi])
+  const selRetaining = useMemo(
+    () => groupRefs.filter((r) => r.kind === 'retainingWall').map((r) => r.id),
+    [groupRefs],
+  )
 
   // ---- ids de seleção/hover por camada (props primitivas p/ React.memo) ----
   const selColumn = selection?.kind === 'column' ? selection.id : null
@@ -1015,6 +1067,15 @@ export default function Editor2D() {
                   </text>
                 ))}
             </g>
+          )}
+          {retainingWalls.length > 0 && (
+            <RetainingWallsLayer
+              walls={retainingWalls}
+              k={vp.k}
+              showNames={display.showNames}
+              selectedIds={selRetaining}
+              hoveredId={hoverRef?.kind === 'retainingWall' ? hoverRef.id : null}
+            />
           )}
           {isLowestLevel && foundations && (
             <FoundationsLayer items={foundations} columns={columns} k={vp.k} />

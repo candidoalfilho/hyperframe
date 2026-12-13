@@ -650,6 +650,51 @@ export interface TankDesignResultItem {
   status: 'ok' | 'atencao' | 'falha'
 }
 
+/** posição de armadura do muro de arrimo (quadro de ferros) */
+export interface RetainingBar {
+  /** N1, N2… dentro do muro */
+  pos: number
+  /** onde vai e para que serve */
+  label: string
+  /** m */
+  phi: number
+  /** passo, m (ausente em barras contadas, como as do dente) */
+  spacing?: number
+  /** quantidade no muro inteiro */
+  n: number
+  /** comprimento de corte de uma barra, m */
+  unitLength: number
+  totalLength: number
+  kg: number
+  /** formato: reta, em L, em U ou reta com ganchos nas duas pontas */
+  shape: 'reta' | 'L' | 'U' | 'ganchos'
+  /** trechos retos do formato, m */
+  legs: number[]
+  /** corre ao longo do muro (aparece como ponto na seção) */
+  longitudinal: boolean
+  /** emendas por traspasse na barra corrida */
+  lap?: number
+}
+
+/** muro de arrimo dimensionado (issue #36) — por metro, com o aço do muro inteiro */
+export interface RetainingWallResult {
+  wallId: string
+  name: string
+  /** comprimento do muro em planta, m */
+  length: number
+  input: import('../geotech/retainingWall').RetainingWallInput
+  design: import('../geotech/retainingWall').RetainingWallOutput
+  bars: RetainingBar[]
+  /** aço, concreto e fôrma do muro inteiro */
+  steelKg: number
+  concrete: number
+  formwork: number
+  /** comprimento de ancoragem necessário e disponível da armadura do fuste na base, m */
+  anchorage: { needed: number; available: number; ok: boolean }
+  status: 'ok' | 'atencao' | 'falha'
+  notes: string[]
+}
+
 // ---------------------------------------------------------------------------
 // incêndio (NBR 14432 + NBR 15200)
 // ---------------------------------------------------------------------------
@@ -1002,6 +1047,8 @@ export interface AnalysisResults {
   beamService: BeamServiceResult[]
   stairDesign: StairDesignResultItem[]
   tankDesign: TankDesignResultItem[]
+  /** muros de arrimo (elementos isolados) — ausente em resultados antigos */
+  retainingWalls?: RetainingWallResult[]
   fire: FireCheckResults
   detailing: DetailingResults
   quantities: Quantities
