@@ -24,6 +24,7 @@ import { selectedRefs, useStore, type ResultsTab } from '../store'
 import { exportFile } from '../io/fileio'
 import { cm, cm2, fmt, fmtCmDim, ROMAN } from './format'
 import LatticeSlabsResults from './LatticeResults'
+import { LatticeSteelListView, latticePlanLists } from './LatticeSteelList'
 import SlabLoadsResults from './SlabLoadsResults'
 import SteelSchedule from './SteelSchedule'
 import LoadPathTab from './LoadPathTab'
@@ -847,6 +848,9 @@ function PilaresTab({ results }: { results: AnalysisResults }) {
 // ---------------------------------------------------------------------------
 
 function LajesTab({ results }: { results: AnalysisResults }) {
+  const project = useStore((s) => s.project)
+  // detalhamento de montagem das treliçadas (a geometria vem do projeto)
+  const latticeLists = useMemo(() => latticePlanLists(project, results), [project, results])
   const items = useMemo(
     () =>
       [...results.slabDesign].sort(
@@ -1016,6 +1020,7 @@ function LajesTab({ results }: { results: AnalysisResults }) {
       )}
 
       <LatticeSlabsResults items={trelicadas} />
+      <LatticeSteelListView lists={latticeLists} />
 
       <SlabLoadsResults items={items} />
 

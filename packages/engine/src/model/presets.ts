@@ -266,17 +266,21 @@ export const LATTICE_DIAGONAL_PITCH = 0.2
 /** aço das treliças e telas: CA-60 (fyk em kPa) */
 export const CA60_FYK = 600_000
 
-/** telas soldadas quadradas (CA-60): área por metro em cada direção, m²/m */
+/**
+ * telas soldadas quadradas (CA-60, NBR 7481): área por metro em cada direção
+ * (m²/m), com o fio e a malha de catálogo — π·φ²/4 ÷ malha confere com a área
+ * da designação (Q-92: 13,85 mm² ÷ 0,15 m = 92 mm²/m)
+ */
 export const WELDED_MESHES = [
-  { name: 'Q-61', as: 0.61e-4 },
-  { name: 'Q-75', as: 0.75e-4 },
-  { name: 'Q-92', as: 0.92e-4 },
-  { name: 'Q-113', as: 1.13e-4 },
-  { name: 'Q-138', as: 1.38e-4 },
-  { name: 'Q-159', as: 1.59e-4 },
-  { name: 'Q-196', as: 1.96e-4 },
-  { name: 'Q-246', as: 2.46e-4 },
-  { name: 'Q-283', as: 2.83e-4 },
+  { name: 'Q-61', as: 0.61e-4, phi: 0.0034, spacing: 0.15 },
+  { name: 'Q-75', as: 0.75e-4, phi: 0.0038, spacing: 0.15 },
+  { name: 'Q-92', as: 0.92e-4, phi: 0.0042, spacing: 0.15 },
+  { name: 'Q-113', as: 1.13e-4, phi: 0.0038, spacing: 0.1 },
+  { name: 'Q-138', as: 1.38e-4, phi: 0.0042, spacing: 0.1 },
+  { name: 'Q-159', as: 1.59e-4, phi: 0.0045, spacing: 0.1 },
+  { name: 'Q-196', as: 1.96e-4, phi: 0.005, spacing: 0.1 },
+  { name: 'Q-246', as: 2.46e-4, phi: 0.0056, spacing: 0.1 },
+  { name: 'Q-283', as: 2.83e-4, phi: 0.006, spacing: 0.1 },
 ] as const
 
 /** peso específico APARENTE do enchimento, kN/m³ */

@@ -131,6 +131,12 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   mantém os 12 m²; o edifício de exemplo girado 90° inteiro dá a mesma soma de reações (G e
   Q); cópias em fila com passo δ caem em δ, 2δ, 3δ. Referências: pé da perpendicular de
   (8; 0) sobre a reta y = x − 6 em (7; 1).
+- Detalhamento da treliçada (v0.2.73): painel 4,00 × 4,20 m, LT 16 (12+4), intereixo 42 ⇒
+  4,20 ÷ 0,42 = 10 vigotas de 4,00 m (40 m de armação treliçada); tela Q-61 com 28 e 27 fios
+  (÷ 0,15) e 16,8 m² × 1,1 de traspasse = 18,48 m²; negativa de borda C = alcance + dobra de
+  15 cm. Painel em L (6,00 × 2,10 + 2,00 × 4,20): 15 vigotas — 5 de 6,00 m e 10 de 2,00 m.
+  Telas: π·φ²/4 ÷ malha confere com a designação em todas (Q-92: 13,85 mm² ÷ 0,15 = 92,4 mm²/m).
+  Três painéis lado a lado: o do meio não repete as negativas dos apoios comuns.
   200 muros ao acaso: a base sugerida sempre fecha tombamento, deslizamento e tensão, e as
   tensões na base devolvem a resultante vertical. Fatores e sobrecarga mínima da NBR 11682
   conferidos em fontes secundárias (teses e memoriais), não no texto da norma

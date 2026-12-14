@@ -163,7 +163,7 @@ export default function Viewer3D() {
         <RebarCard
           group={rebarGroup}
           levelName={
-            rebarGroup.elementKind === 'beam'
+            rebarGroup.elementKind !== 'column'
               ? (project.levels[rebarGroup.levelIndex]?.name ?? '')
               : `${project.levels[rebarGroup.levelIndex]?.name ?? ''} → ${project.levels[rebarGroup.levelTop ?? rebarGroup.levelIndex]?.name ?? ''}`
           }

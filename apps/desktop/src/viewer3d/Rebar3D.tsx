@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useThree } from '@react-three/fiber'
-import { REBAR_CATEGORIES, type RebarCategory, type RebarGroup3D } from '@hyperframe/engine'
+import { REBAR_CATEGORIES, REBAR_OUTLINE_CATEGORIES, type RebarCategory, type RebarGroup3D } from '@hyperframe/engine'
 import { NO_RAYCAST } from './coords'
 import { REBAR_COLOR, REBAR_SEL_COLOR, pickRebar, rebarSegments, type RebarSegments } from './rebarGeometry'
 
@@ -11,7 +11,17 @@ import { REBAR_COLOR, REBAR_SEL_COLOR, pickRebar, rebarSegments, type RebarSegme
  * linhas. A escolha da barra é feita no clique, pelo raio do cursor.
  */
 
-const LONGITUDINAL: RebarCategory[] = ['viga-positiva', 'viga-negativa', 'viga-montagem', 'pilar-barra']
+/** desenhadas como cilindros na bitola real; as demais (estribos, tela, contornos) só como linhas */
+const LONGITUDINAL: RebarCategory[] = [
+  'viga-positiva',
+  'viga-negativa',
+  'viga-montagem',
+  'pilar-barra',
+  'laje-trelica',
+  'laje-positiva',
+  'laje-negativa',
+  'laje-travamento',
+]
 /** tolerância do clique, em pixels */
 const PICK_PX = 6
 
@@ -84,7 +94,11 @@ export default function Rebar3D({
     () => REBAR_CATEGORIES.map((c) => ({ id: c.id, seg: rebarSegments(groups, (g) => g.category === c.id) })),
     [groups],
   )
-  const all = useMemo(() => rebarSegments(groups), [groups])
+  // contornos de concreto (vigotas) não entram na escolha por clique
+  const all = useMemo(
+    () => rebarSegments(groups, (g) => !REBAR_OUTLINE_CATEGORIES.includes(g.category)),
+    [groups],
+  )
   const selected = useMemo(
     () => rebarSegments(groups, (g) => g.id === selectedId),
     [groups, selectedId],

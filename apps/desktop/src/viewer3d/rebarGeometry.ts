@@ -14,6 +14,14 @@ export const REBAR_COLOR: Record<RebarCategory, string> = {
   'viga-estribo': '#22c55e',
   'pilar-barra': '#ef4444',
   'pilar-estribo': '#a855f7',
+  // lajes treliçadas (issue #34): uma cor por função, sem repetir as de vigas e
+  // pilares (as negativas da laje e da viga se encontram sobre o mesmo apoio)
+  'laje-trelica': '#fde047',
+  'laje-positiva': '#fb7185',
+  'laje-negativa': '#818cf8',
+  'laje-distribuicao': '#a3e635',
+  'laje-travamento': '#2dd4bf',
+  'laje-vigota': '#94a3b8',
 }
 
 /** barra selecionada */
@@ -24,7 +32,7 @@ const MIN_RADIUS = 0.004
 
 export interface RebarFilter {
   cats: Record<RebarCategory, boolean>
-  element: { kind: 'beam' | 'column'; id: string } | null
+  element: { kind: 'beam' | 'column' | 'slab'; id: string } | null
 }
 
 export function filterRebar(groups: RebarGroup3D[], f: RebarFilter): RebarGroup3D[] {

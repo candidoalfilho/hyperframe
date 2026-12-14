@@ -21,6 +21,7 @@ import { coverFor } from '../nbr/nbr6118/materials'
 import { NEG_EDGE_EMBED, columnStirrupOffsets } from './detailing'
 import { beamAxisPath } from '../geometry/beamOutline'
 import { barLayers } from './rebarCheck'
+import { buildLatticeLayouts, trussZigzag, type LatticeLayout, type LatticeSegment } from './latticeLayout'
 
 export type RebarCategory =
   | 'viga-positiva'
@@ -29,22 +30,39 @@ export type RebarCategory =
   | 'viga-estribo'
   | 'pilar-barra'
   | 'pilar-estribo'
+  | 'laje-trelica'
+  | 'laje-positiva'
+  | 'laje-negativa'
+  | 'laje-distribuicao'
+  | 'laje-travamento'
+  | 'laje-vigota'
+
+export type RebarGroupName = 'Vigas' | 'Pilares' | 'Lajes treliçadas'
 
 /** categorias na ordem da legenda */
-export const REBAR_CATEGORIES: { id: RebarCategory; label: string; group: 'Vigas' | 'Pilares' }[] = [
+export const REBAR_CATEGORIES: { id: RebarCategory; label: string; group: RebarGroupName }[] = [
   { id: 'viga-positiva', label: 'Positivas (fundo)', group: 'Vigas' },
   { id: 'viga-negativa', label: 'Negativas (topo)', group: 'Vigas' },
   { id: 'viga-montagem', label: 'Porta-estribos', group: 'Vigas' },
   { id: 'viga-estribo', label: 'Estribos', group: 'Vigas' },
   { id: 'pilar-barra', label: 'Longitudinais', group: 'Pilares' },
   { id: 'pilar-estribo', label: 'Estribos', group: 'Pilares' },
+  { id: 'laje-trelica', label: 'Treliças (banzos e diagonais)', group: 'Lajes treliçadas' },
+  { id: 'laje-positiva', label: 'Positivas adicionais', group: 'Lajes treliçadas' },
+  { id: 'laje-negativa', label: 'Negativas (apoios)', group: 'Lajes treliçadas' },
+  { id: 'laje-distribuicao', label: 'Distribuição (tela da capa)', group: 'Lajes treliçadas' },
+  { id: 'laje-travamento', label: 'Nervuras de travamento', group: 'Lajes treliçadas' },
+  { id: 'laje-vigota', label: 'Vigotas (contorno)', group: 'Lajes treliçadas' },
 ]
+
+/** categorias que são só contorno de concreto (sem bitola; fora da escolha por clique) */
+export const REBAR_OUTLINE_CATEGORIES: RebarCategory[] = ['laje-vigota']
 
 /** barras iguais de um elemento (uma posição do quadro de ferros, num pavimento) */
 export interface RebarGroup3D {
   id: string
   category: RebarCategory
-  elementKind: 'beam' | 'column'
+  elementKind: 'beam' | 'column' | 'slab'
   elementId: string
   elementName: string
   /**
@@ -513,6 +531,204 @@ export function buildRebar3D(
         paths: offs.map((o) => ring.flatMap(([x, y]) => [x, y, zb + o])),
       })
     }
+  }
+
+  // ---- lajes treliçadas (issue #34): o detalhamento de montagem, por pavimento
+  project.levels.forEach((level, li) => {
+    if (!level.planId || (wanted && !wanted.has(li))) return
+    const plan = project.plans.find((pl) => pl.id === level.planId)
+    if (!plan || !plan.slabs.some((x) => x.ribbed?.lattice)) return
+    for (const layout of buildLatticeLayouts(plan, results.slabDesign, cover.slab, level.name)) {
+      out.push(...latticeGroups(layout, level.elevation - layout.section.h, li))
+    }
+  })
+  return out
+}
+
+/** grupos 3D de um painel treliçado; `z0` = cota do fundo da laje */
+export function latticeGroups(l: LatticeLayout, z0: number, levelIndex: number): RebarGroup3D[] {
+  const out: RebarGroup3D[] = []
+  const base = {
+    elementKind: 'slab' as const,
+    elementId: l.slabId,
+    elementName: l.name,
+    levelIndex,
+    spanIndex: 0,
+  }
+  const id = (k: string) => `sl:${l.slabId}:${levelIndex}:${k}`
+  const { u, v, section: sec, z } = l
+  /** ponto do segmento deslocado `off` na transversal às vigotas */
+  const line = (g: LatticeSegment, zz: number, offU = 0, offV = 0): number[] => [
+    g.a.x + u.x * offU + v.x * offV,
+    g.a.y + u.y * offU + v.y * offV,
+    z0 + zz,
+    g.b.x + u.x * offU + v.x * offV,
+    g.b.y + u.y * offU + v.y * offV,
+    z0 + zz,
+  ]
+  const item = (role: string, label?: string) =>
+    l.items.find((it) => it.role === role && (label === undefined || it.label.includes(label)))
+  const longest = l.joistGroups[0]?.length ?? 0
+  const truss = item('trelica')
+
+  // armação treliçada: banzo superior, banzo inferior (2 fios) e as 2 sinusoides
+  if (l.joists.length > 0) {
+    out.push({
+      ...base,
+      id: id('tsup'),
+      category: 'laje-trelica',
+      pos: truss?.pos,
+      phi: sec.phiTop,
+      n: l.joists.length,
+      unitLength: longest,
+      label: `treliça ${l.truss} — banzo superior`,
+      paths: l.joists.map((j) => line(j, z.topChord)),
+    })
+    out.push({
+      ...base,
+      id: id('tinf'),
+      category: 'laje-trelica',
+      pos: truss?.pos,
+      phi: sec.phiBottom,
+      n: 2 * l.joists.length,
+      unitLength: longest,
+      label: `treliça ${l.truss} — banzo inferior (2 fios, na sapata)`,
+      paths: l.joists.flatMap((j) => [line(j, z.bottomChord, 0, sec.chordHalf), line(j, z.bottomChord, 0, -sec.chordHalf)]),
+    })
+    out.push({
+      ...base,
+      id: id('tdiag'),
+      category: 'laje-trelica',
+      pos: truss?.pos,
+      phi: sec.phiDiag,
+      n: 2 * l.joists.length,
+      unitLength: longest,
+      label: `treliça ${l.truss} — diagonais (2 sinusoides)`,
+      paths: l.joists.flatMap((j) => {
+        const nodes = trussZigzag(j.length)
+        const dx = (j.b.x - j.a.x) / (j.length || 1)
+        const dy = (j.b.y - j.a.y) / (j.length || 1)
+        return [1, -1].map((side) =>
+          nodes.flatMap((nd) => {
+            const off = nd.top ? 0 : side * sec.chordHalf
+            return [
+              j.a.x + dx * nd.s + v.x * off,
+              j.a.y + dy * nd.s + v.y * off,
+              z0 + (nd.top ? z.topChord : z.bottomChord),
+            ]
+          }),
+        )
+      }),
+    })
+    // contorno da vigota: sapata (fundo e topo) e as faces da nervura no topo do enchimento
+    const rect = (j: LatticeSegment, half: number, zz: number): number[] => {
+      const p = (g: Vec2, o: number): number[] => [g.x + v.x * o, g.y + v.y * o, z0 + zz]
+      return [...p(j.a, half), ...p(j.b, half), ...p(j.b, -half), ...p(j.a, -half), ...p(j.a, half)]
+    }
+    out.push({
+      ...base,
+      id: id('vig'),
+      category: 'laje-vigota',
+      phi: 0,
+      n: l.joists.length,
+      unitLength: longest,
+      label: `vigotas c/ ${Math.round(sec.spacing * 1000) / 10} cm — sapata ${Math.round(sec.baseWidth * 100)}×${Math.round(sec.baseHeight * 100)} cm; o enchimento fica entre as nervuras`,
+      paths: l.joists.flatMap((j) => [
+        rect(j, sec.baseWidth / 2, 0.002),
+        rect(j, sec.baseWidth / 2, sec.baseHeight),
+        rect(j, sec.bw / 2, sec.fillerHeight),
+      ]),
+    })
+  }
+
+  // positiva adicional: na sapata, entre os fios do banzo inferior
+  if (l.extra && l.joists.length > 0) {
+    const n = l.extra.n
+    const offs = Array.from({ length: n }, (_, i) => (n === 1 ? 0 : ((i / (n - 1)) * 2 - 1) * sec.chordHalf * 0.6))
+    const it = item('positiva')
+    out.push({
+      ...base,
+      id: id('pos'),
+      category: 'laje-positiva',
+      pos: it?.pos,
+      phi: l.extra.phi,
+      n: n * l.joists.length,
+      unitLength: longest,
+      label: `positiva adicional — ${n} por vigota, na sapata`,
+      paths: l.joists.flatMap((j) => offs.map((o) => line(j, z.extra, 0, o))),
+    })
+  }
+
+  // negativas: na capa, sobre o apoio; a de borda dobra para baixo na ponta
+  for (const ng of l.negatives) {
+    if (ng.bars.length === 0 || !ng.info.phi) continue
+    const where = ng.end === 'inicio' ? 'inicial' : 'final'
+    out.push({
+      ...base,
+      id: id(`neg:${ng.end}`),
+      category: 'laje-negativa',
+      pos: item('negativa', `apoio ${where}`)?.pos,
+      phi: ng.info.phi,
+      n: ng.bars.length,
+      unitLength: ng.info.length,
+      label:
+        ng.hook > 0
+          ? `negativa de borda — apoio ${where}, com dobra`
+          : `negativa — apoio ${where}, cavalgando o eixo`,
+      paths: ng.bars.map((b) => {
+        const flat = line(b, z.negative)
+        return ng.hook > 0 ? [flat[0], flat[1], flat[2] - ng.hook, ...flat] : flat
+      }),
+    })
+  }
+
+  // distribuição: fios da tela nas duas direções, no meio da capa
+  const dist = item('distribuicao')
+  const wires: [string, LatticeSegment[], number, string][] = [
+    ['u', l.mesh.wiresU, 0, 'longitudinais (∥ vigotas)'],
+    ['v', l.mesh.wiresV, l.mesh.phi, 'transversais'],
+  ]
+  for (const [k, list, dz, name] of wires) {
+    if (list.length === 0) continue
+    out.push({
+      ...base,
+      id: id(`dist:${k}`),
+      category: 'laje-distribuicao',
+      pos: dist?.pos,
+      phi: l.mesh.phi,
+      n: list.length,
+      unitLength: Math.max(...list.map((w) => Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y))),
+      label: `tela ${l.mesh.name} — fios ${name}, no meio da capa`,
+      paths: list.map((w) => line(w, z.mesh + dz)),
+    })
+  }
+
+  // nervuras de travamento: 2 barras embaixo e 1 em cima, transversais às vigotas
+  if (l.bracing.ribs.length > 0) {
+    const off = Math.max(l.bracing.width / 2 - 0.03, 0.01)
+    const longRib = Math.max(...l.bracing.ribs.map((r) => r.length))
+    out.push({
+      ...base,
+      id: id('trav:inf'),
+      category: 'laje-travamento',
+      pos: item('travamento', 'inferior')?.pos,
+      phi: l.bracing.phiBottom,
+      n: 2 * l.bracing.ribs.length,
+      unitLength: longRib,
+      label: 'nervura de travamento — 2 barras inferiores',
+      paths: l.bracing.ribs.flatMap((r) => [line(r, z.bracingBottom, off), line(r, z.bracingBottom, -off)]),
+    })
+    out.push({
+      ...base,
+      id: id('trav:sup'),
+      category: 'laje-travamento',
+      pos: item('travamento', 'superior')?.pos,
+      phi: l.bracing.phiTop,
+      n: l.bracing.ribs.length,
+      unitLength: longRib,
+      label: 'nervura de travamento — barra superior',
+      paths: l.bracing.ribs.map((r) => line(r, z.bracingTop)),
+    })
   }
   return out
 }
