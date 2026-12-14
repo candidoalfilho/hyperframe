@@ -114,6 +114,9 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   sem a sobrecarga no talão e 83,9 / 21,3 com ela; fuste Mk = 31,8 kN·m/m. Com água a 1,50 m
   num plano de 3 m: solo 24,0 kN/m a 1,06 m, água 11,25 kN/m, subpressão 15 kN/m. Ka(30°, 20°)
   = 0,414 e Ka = cos β quando β = φ; K0 = 0,5; dente de 40 cm com passivo/2 = 5,4 kN/m.
+  200 muros ao acaso: a base sugerida sempre fecha tombamento, deslizamento e tensão, e as
+  tensões na base devolvem a resultante vertical. Fatores e sobrecarga mínima da NBR 11682
+  conferidos em fontes secundárias (teses e memoriais), não no texto da norma
 - Armadura superior das vigas (v0.2.70): âncoras à mão com lb = 30 cm (gancho) / 40 cm (reta),
   al = 30 cm e ganchos de 44 cm, vãos de 4 e 5 m — apoio interno com momento nulo a 1,00 e
   1,20 m: barra de 2,40 a 5,80 m, C = 3,40 + 0,88 ⇒ 4,30 m; extremidade (0,60): de −0,10 a
@@ -143,9 +146,17 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   (1,50 − 0,10 − 0,07). Digitar 1,80 na cota de 1,50 desce a viga 0,30 e a outra fica.
   Comprimento do vão 4,00 → 4,50 com pilar no fim: o pilar vai a x = 4,50 e o balanço de
   1,50 m continua com 1,50 (ponta em 6,00).
-  200 muros ao acaso: a base sugerida sempre fecha tombamento, deslizamento e tensão, e as
-  tensões na base devolvem a resultante vertical. Fatores e sobrecarga mínima da NBR 11682
-  conferidos em fontes secundárias (teses e memoriais), não no texto da norma
+- Ancoragem das barras de viga (v0.2.75), C25 / CA-50: fctd = 0,7·0,3·25^(2/3)/1,4 =
+  1,2825 MPa; fbd = 2,25·1,0·1,0·fctd = 2,8856 MPa (boa aderência, φ ≤ 32); ℓb =
+  (φ/4)·434,78/2,8856 = 37,668φ — 37,7 cm para φ10 e 53,8 cm em má aderência (÷ 0,7);
+  piso de 25φ quando fyd/fbd dá menos. Ganchos de φ10 com pino de 5 cm: 90° com ponta de
+  8φ soma 2,5 + 1 + 8 = 11,5 cm; 180° com 2φ, π·3 + 2 − 3,5 = 7,92 cm; 135° com 4φ,
+  0,75π·3 + 4 − 3,5 = 7,57 cm. Apoio: RSd = (0,225/0,45)·100 = 50 kN; fração da armadura
+  do vão 1/3 (|M apoio| ≤ 0,5·M vão) ou 1/4; a partir da face, máx(ℓb,nec; r + 5,5φ; 6 cm)
+  — 10 cm, 8 cm (2,5 + 5,5) e 6 cm nos três casos de teste; intermediário 10φ = 12,5 cm
+  para φ12,5. No edifício de exemplo, positiva de V1 no pilar de 25 cm: cabem 25 − 3 =
+  22 cm, exigidos 10 cm ⇒ reta; negativa da mesma ponta na cobertura: ℓb,nec 26,5 cm >
+  22 cm de reto, completada pela perna da dobra.
 - Estribos por faixas (v0.2.68): âncora à mão, viga 20×50, d = 45 cm, C25 — Vc = 69,25 kN,
   VRd2 = 390,5 kN, (Asw/s)mín = 2,05 cm²/m; Vd = 180 kN ⇒ 6,29 cm²/m ⇒ φ5 daria 6,2 cm e
   φ6,3 daria 9,9 cm (< 10) ⇒ φ8 c/ 15; faixa central com Vd = 57 kN < Vc ⇒ mínima, manda

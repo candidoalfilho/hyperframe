@@ -159,8 +159,10 @@ export type {
   StirrupBandsInput,
   StirrupBandsOutput,
 } from './nbr/nbr6118/stirrupBands'
-export { spanFaceOffsets } from './analysis/spanFaces'
+export { spanFaceOffsets, spanSupports } from './analysis/spanFaces'
 export {
+  anchorageItems,
+  anchorageVerdict,
   barLayers,
   checkBeamSpan,
   checkColumn,
@@ -286,7 +288,23 @@ export {
   type CombinedFootingResult,
 } from './nbr/nbr6118/combinedFooting'
 export { pileGridDims } from './geotech/soil'
-export { fbd, basicAnchorage, requiredAnchorage } from './nbr/nbr6118/anchorage'
+export {
+  fbd,
+  basicAnchorage,
+  requiredAnchorage,
+  goodBondZone,
+  hookTailMin,
+  bendPinDiameter,
+  hookLength,
+  hookHeight,
+  anchorageAlpha,
+  supportTieForce,
+  supportSteelFraction,
+  supportAnchorage,
+  HOOK_KINDS,
+  HOOK_LABEL,
+} from './nbr/nbr6118/anchorage'
+export type { HookKind } from './nbr/nbr6118/anchorage'
 export {
   checkBeamOpening,
   type OpeningCheckInput,

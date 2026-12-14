@@ -5,7 +5,7 @@ macOS + Windows (Tauri) e navegador. Alternativa moderna e aberta aos softwares
 estruturais tradicionais do mercado — **100% open source**, com binários por
 sistema e código-fonte no site.
 
-![status](https://img.shields.io/badge/vers%C3%A3o-0.2.74-orange) ![tests](https://img.shields.io/badge/testes-1226%20passando-brightgreen)
+![status](https://img.shields.io/badge/vers%C3%A3o-0.2.75-orange) ![tests](https://img.shields.io/badge/testes-1269%20passando-brightgreen)
 
 ## O que já faz (v0.2.52)
 
@@ -27,7 +27,8 @@ sistema e código-fonte no site.
 - **3D sincronizado**: seleção cruzada 2D↔3D, isolamento de pavimento, sombras, deformada
   (interpolação de Hermite), diagramas N/My/Mz em fita sobre as barras, **armaduras de
   vigas, pilares e lajes treliçadas em 3D** (cores por categoria; clicar na barra mostra
-  posição, bitola, comprimento e a linha do quadro de ferros; na treliçada: banzos e
+  posição, bitola, comprimento e a linha do quadro de ferros — e, nas barras de viga, a
+  **ancoragem no apoio** para editar ali mesmo; na treliçada: banzos e
   diagonais, positiva adicional, negativas com dobra, tela da capa e nervuras de
   travamento, cada função numa cor), **escadas e
   reservatórios como sólidos** (lance com degraus, laje inclinada e patamar; caixa com
@@ -101,7 +102,7 @@ sistema e código-fonte no site.
   cargas**, **ARMAÇÃO DE LAJES em planta** (positivas por direção com φ c/ s e comprimento; negativas sobre apoios contínuos com 0,25·ℓ p/ cada lado — Marcus, nervurada e grelha), **armação de vigas executiva** (ganchos desenhados, **cortes pelo diagrama
   real** com decalagem al §17.4.2.2 e escalonamento, **emendas por traspasse** §9.5.2,
   estribos na distribuição real — **passo uniforme ou variável por faixas**, com os trechos cotados —, **QUADRO DE FERROS** por posição e **editor de
-  armaduras** com aviso de As insuficiente), seções de pilares, **PILAR EXECUTIVO em elevação** (arranques da fundação, emendas por traspasse em cada pavimento §9.5.2, estribos na distribuição real por tramo, cotas de nível/pé-direito, seção com barras e quadro de ferros do pilar) —
+  armaduras** com aviso de As insuficiente e **ancoragem editável por ponta de barra** — reta ou gancho a 90°, 135° ou 180°, comprimento a partir da face do apoio e ponta reta, com o exigido (§9.4.2.5, §18.3.2.4.1), o que cabe no apoio e a zona de aderência (§9.3.1) verificados na hora), seções de pilares, **PILAR EXECUTIVO em elevação** (arranques da fundação, emendas por traspasse em cada pavimento §9.5.2, estribos na distribuição real por tramo, cotas de nível/pé-direito, seção com barras e quadro de ferros do pilar) —
   SVG no app, **exportação DXF** (writer R12 próprio, em ANSI_1252 — × e Ø abrem certos no AutoCAD) e **PDF vetorial 1:1 com a folha** (imprime na escala do carimbo), **moldura + carimbo ABNT**
   (A0–A4, escala automática ou fixa; cotas proporcionais à escala), tabela de aço por
   bitola, relatório imprimível e **memorial de cálculo completo em PDF** (writer PDF

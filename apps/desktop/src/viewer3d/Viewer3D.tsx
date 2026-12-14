@@ -10,7 +10,8 @@ import DeformedShape from './DeformedShape'
 import DiagramRibbons from './DiagramRibbons'
 import ControlPanel from './ControlPanel'
 import Rebar3D from './Rebar3D'
-import RebarCard from './RebarCard'
+import RebarCard, { rebarAnchorSlot } from './RebarCard'
+import { BarAnchors } from '../drawings/AnchorEditor'
 import { filterRebar } from './rebarGeometry'
 
 /** Visualizador 3D do edifício (three.js é y-up; mundo → three: [x, cota, -y]). */
@@ -177,7 +178,16 @@ export default function Viewer3D() {
             setD3({ rebarElement: on ? { kind: rebarGroup.elementKind, id: rebarGroup.elementId } : null })
           }
           onClose={() => setD3({ rebarSel: null })}
-        />
+        >
+          {rebarAnchorSlot(rebarGroup) && (
+            <BarAnchors
+              beamId={rebarGroup.elementId}
+              spanIndex={rebarGroup.spanIndex}
+              slot={rebarAnchorSlot(rebarGroup)!}
+              title="Ancoragem nos apoios"
+            />
+          )}
+        </RebarCard>
       )}
 
       {(

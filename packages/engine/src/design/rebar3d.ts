@@ -14,7 +14,7 @@
  * dos pilares ficam coincidentes com a barra do tramo seguinte.
  */
 
-import type { AnalysisResults, BeamDetailSpan } from '../analysis/types'
+import type { AnalysisResults, BarEndAnchorage, BeamDetailSpan } from '../analysis/types'
 import { columnSectionInfo, columnWorldDirs, insetRectilinear } from '../model/columnSection'
 import type { Project, Vec2 } from '../model/types'
 import { coverFor } from '../nbr/nbr6118/materials'
@@ -269,9 +269,12 @@ function beamGroups(
       legA: number,
       legB: number,
       drop = 0,
+      /** ancoragem de cada ponta (issue #25): a barra entra no apoio e o gancho segue o tipo */
+      ends?: { a?: BarEndAnchorage; b?: BarEndAnchorage },
     ): number[][] => {
-      const xa = Math.max(a, lo)
-      const xb = Math.min(b, hi)
+      // a ponta ancorada no apoio de extremidade passa do eixo, para dentro do pilar
+      const xa = ends?.a ? a : Math.max(a, lo)
+      const xb = ends?.b ? b : Math.min(b, hi)
       if (xb - xa < 0.05) return []
       const edge = cover + phiT + phi / 2
       return barSlots(n, phi, bw, cover, phiT).map(({ off, layer }) => {
@@ -283,8 +286,26 @@ function beamGroups(
         const pts = runPoints(g, xa, xb, off, z)
         const la = Math.min(legA, maxLeg)
         const lb = Math.min(legB, maxLeg)
-        const head = la > 0 ? [pts[0], pts[1], z + dir * la] : []
-        const tail = lb > 0 ? [pts[pts.length - 3], pts[pts.length - 2], z + dir * lb] : []
+        /** gancho de 135° ou 180°: sobe a dobra e volta a ponta reta ao longo da barra */
+        const curl = (e: BarEndAnchorage, x: number, back: 1 | -1): number[] => {
+          const half = e.kind === 'g135'
+          const rise = Math.min(half ? (e.pinD / 2 + phi / 2) * (1 + Math.SQRT1_2) : e.pinD + phi, maxLeg)
+          const run = half ? e.tail * Math.SQRT1_2 : e.tail
+          const tip = runPoints(g, x + back * run, x + back * run, off, z + dir * (rise + (half ? run : 0)))
+          return [tip[0], tip[1], Math.min(Math.max(tip[2], zBot + edge), zTop - edge), pts[back === 1 ? 0 : pts.length - 3], pts[back === 1 ? 1 : pts.length - 2], z + dir * rise]
+        }
+        const bent = (e?: BarEndAnchorage) => !!e && (e.kind === 'g135' || e.kind === 'g180')
+        const head = bent(ends?.a)
+          ? curl(ends!.a!, xa, 1)
+          : la > 0
+            ? [pts[0], pts[1], z + dir * la]
+            : []
+        const tailRaw = bent(ends?.b) ? curl(ends!.b!, xb, -1) : []
+        const tail = bent(ends?.b)
+          ? [tailRaw[3], tailRaw[4], tailRaw[5], tailRaw[0], tailRaw[1], tailRaw[2]]
+          : lb > 0
+            ? [pts[pts.length - 3], pts[pts.length - 2], z + dir * lb]
+            : []
         return [...head, ...pts, ...tail]
       })
     }
@@ -295,7 +316,10 @@ function beamGroups(
       const legS = p.legStart ?? 0
       const legE = p.legEnd ?? 0
       const run = Math.max(p.length - legS - legE, 0.1)
-      add('positive', 'viga-positiva', 'positiva', p.phi, p.length, p.pos, straight(p.n, p.phi, mid - run / 2, mid + run / 2, 'bottom', legS, legE))
+      // com a geometria gravada (issue #25), a barra vai de apoio a apoio
+      const [pa, pb] = p.x0 !== undefined && p.x1 !== undefined ? [sa + p.x0, sa + p.x1] : [mid - run / 2, mid + run / 2]
+      const ext = (e?: BarEndAnchorage) => (e && (e.support === 'extremo' || e.kind === 'g135' || e.kind === 'g180') ? e : undefined)
+      add('positive', 'viga-positiva', 'positiva', p.phi, p.length, p.pos, straight(p.n, p.phi, pa, pb, 'bottom', legS, legE, 0, { a: ext(p.anchorStart), b: ext(p.anchorEnd) }))
     }
 
     // ---- negativas: uma armadura por apoio, com o trecho reto que o
@@ -320,14 +344,15 @@ function beamGroups(
       const where = side === 'left' ? 'apoio esquerdo' : 'apoio direito'
       const slot = side === 'left' ? 'negLeft' : 'negRight'
       const [a, b] = range(f.length, f.x0, f.x1)
-      const full = straight(f.n + (f.cut?.n ?? 0), f.phi, a, b, 'top', legA, legB)
+      const ends = { a: f.anchorStart?.support === 'extremo' ? f.anchorStart : undefined, b: f.anchorEnd?.support === 'extremo' ? f.anchorEnd : undefined }
+      const full = straight(f.n + (f.cut?.n ?? 0), f.phi, a, b, 'top', legA, legB, 0, ends)
       if (!f.cut) {
         add(slot, 'viga-negativa', `negativa — ${where}${f.through ? ' (prolongada)' : ''}`, f.phi, f.length, f.pos, full)
         return
       }
       // escalonadas: as barras de dentro são as curtas (corte a 50% do momento)
       const [ca, cb] = range(f.cut.length, f.cut.x0, f.cut.x1)
-      const short = straight(f.n + f.cut.n, f.phi, ca, cb, 'top', legA, legB)
+      const short = straight(f.n + f.cut.n, f.phi, ca, cb, 'top', legA, legB, 0, ends)
       const isShort = (i: number) => i % 2 === 1 && Math.floor(i / 2) < f.cut!.n
       add(slot, 'viga-negativa', `negativa — ${where}`, f.phi, f.length, f.pos, full.filter((_, i) => !isShort(i)))
       add(`${slot}-cut`, 'viga-negativa', `negativa escalonada — ${where}`, f.phi, f.cut.length, f.cut.pos, short.filter((_, i) => isShort(i)))

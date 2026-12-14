@@ -868,6 +868,46 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.75 — Issue #25 (fatia 3): ancoragens das barras de viga editáveis
+
+> Pedido do Eng. Carlos na lista de detalhamento: escolher o tipo de ancoragem
+> de cada barra (reta ou gancho), editar o comprimento e ver a verificação da
+> norma, no editor e no 3D.
+
+- [x] **Apoio de cada ponta de vão** gravado pela análise (pilar ou viga, nome,
+  largura e distância do eixo às faces) — a ancoragem passa a seguir a
+  geometria real do apoio
+- [x] **Positivas**: no apoio de extremidade a barra vai até a face externa
+  menos o cobrimento — reta quando o comprimento necessário cabe, com gancho a
+  90° quando não cabe. Verificação: a partir da face, máx(ℓb,nec; r + 5,5φ;
+  6 cm) no apoio extremo e 10φ no intermediário (§18.3.2.4.1), com ℓb,nec =
+  α·ℓb·As,calc/As,ef ≥ ℓb,mín (§9.4.2.5) e As,calc da força RSd = (al/d)·Vd
+  (§18.3.2.4). **O comprimento de corte automático das positivas mudou** (era
+  ℓb,nec além do eixo + perna da altura da viga)
+- [x] **Negativas de extremidade**: entram até a face externa menos o
+  cobrimento e dobram com a perna que cabe na altura; ℓb com a **zona de
+  aderência da barra superior** (§9.3.1 — má aderência, η2 = 0,7, em vigas com
+  mais de 30 cm de concreto abaixo da barra). Quando o trecho reto não basta,
+  vale a ancoragem completada pela perna da dobra (§9.4.2.1)
+- [x] **Ganchos da norma**: ponta reta mínima de 2φ, 4φ e 8φ (180°, 135°, 90°)
+  e pino de dobramento da Tabela 9.1 (§9.4.2.3); α = 0,7 só com cobrimento
+  ≥ 3φ no plano normal ao do gancho; ℓb ≥ 25φ (§9.4.2.4)
+- [x] **Edição por ponta de barra** no editor de armaduras e no cartão da barra
+  no 3D: tipo, comprimento a partir da face e ponta reta do gancho, com o
+  exigido e o que cabe ao lado; "do programa" volta à solução automática.
+  Corte, quadro de ferros, quantitativos, elevação, 3D e memorial acompanham
+- [x] **Verificações novas** na lista do vão (ancoragem e gancho de cada
+  ponta) e seção **14.3 do memorial** com o critério e as pontas editadas ou
+  reprovadas
+- [x] **Desfazer/refazer com resultados na tela** (achado no teste desta
+  versão): desfazer um ajuste de armadura refaz o detalhamento; desfazer uma
+  mudança de modelo depois de analisar derruba os resultados, que eram do
+  modelo desfeito
+- [ ] Fora desta fatia (seguem na #25): armadura em camadas editável, emendas
+  editáveis, ancoragem de pilar por tramo, região nodal e interferência entre
+  barras de vigas que se cruzam, diagramas junto do desenho, ancoragem dos
+  estribos (§9.4.6), isenção por cobrimento de 70 mm e barras com φ > 32
+
 ## v0.2.74 — Issue #44: cotas temporárias editáveis na planta
 
 > Pedido do Eng. Carlos, no espírito das cotas temporárias do Revit: ver as

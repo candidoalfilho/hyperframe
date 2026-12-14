@@ -385,6 +385,71 @@ export interface BeamSpanDesign {
   /** massa de aço estimada do vão, kg */
   steelKg: number
   status: 'ok' | 'atencao' | 'falha'
+  /**
+   * o que sustenta cada ponta do vão (issue #25) — null = nada identificado
+   * (ponta em balanço, mudança de seção). Ausente em dados antigos.
+   */
+  supports?: { start: BeamEndSupport | null; end: BeamEndSupport | null }
+}
+
+/** apoio de uma ponta de vão de viga, medido na direção da viga */
+export interface BeamEndSupport {
+  kind: 'pilar' | 'viga'
+  /** P1, V3… */
+  name: string
+  /** largura do apoio na direção da viga, m */
+  width: number
+  /** da ponta do vão de cálculo até a face interna do apoio (para dentro do vão), m */
+  face: number
+  /** da ponta do vão de cálculo até a face externa do apoio (para fora do vão), m */
+  back: number
+}
+
+/**
+ * Ancoragem de uma ponta de barra de viga no apoio, com a verificação da
+ * NBR 6118 §9.4.2 / §18.3.2.4.1 (issue #25). Comprimentos em m, áreas em m².
+ */
+export interface BarEndAnchorage {
+  kind: 'reta' | 'g90' | 'g135' | 'g180'
+  /** tipo, comprimento ou ponta vieram do editor */
+  manual?: boolean
+  /**
+   * 'extremo' = apoio de ponta da viga · 'intermediario' = apoio interno ·
+   * 'livre' = ponta em balanço · 'indefinido' = há reação, mas o apoio não foi
+   * identificado
+   */
+  support: 'extremo' | 'intermediario' | 'livre' | 'indefinido'
+  supportName?: string
+  supportWidth?: number
+  /** da face interna do apoio até a extremidade da barra */
+  embed: number
+  /** o que cabe: da face interna até a face externa menos o cobrimento */
+  available?: number
+  /** ponta reta do gancho e a mínima do tipo (§9.4.2.3) */
+  tail: number
+  tailMin: number
+  /** diâmetro do pino de dobramento (Tabela 9.1) */
+  pinD: number
+  /** o que o gancho acrescenta ao comprimento de corte */
+  hookLength: number
+  /** altura ocupada pelo gancho */
+  hookHeight: number
+  /** lb (§9.4.2.4), α e lb,nec (§9.4.2.5) */
+  lb: number
+  alpha: number
+  lbNec: number
+  /** exigido a partir da face do apoio */
+  required: number
+  /** área a ancorar e área que chega ao apoio */
+  asCalc: number
+  asEf: number
+  /** zona de boa aderência (§9.3.1) */
+  goodBond: boolean
+  /** cobrimento no plano normal ao do gancho, m — α = 0,7 só com ≥ 3φ */
+  coverNormal: number
+  /** negativa de extremidade: o comprimento desenvolvido (reto + perna) e o lb,nec sem gancho */
+  developed?: number
+  lbNecStraight?: number
 }
 
 /** dimensionamento completo do pilar (flexo-compressão oblíqua) */
@@ -840,6 +905,9 @@ export interface BeamTopBar {
   /** emendas por traspasse quando a barra passa do comprimento comercial */
   splices?: number
   spliceLap?: number
+  /** ancoragem no apoio de extremidade da viga, na ponta inicial / final (issue #25) */
+  anchorStart?: BarEndAnchorage
+  anchorEnd?: BarEndAnchorage
   /** referência: a barra é a da posição `pos`, detalhada em outro apoio/vão */
   shared?: boolean
   /** na referência: o lado de apoio que guarda o registro (e os ajustes) da barra */
@@ -924,6 +992,12 @@ export interface BeamDetailSpan {
     legEnd?: number
     splices?: number
     spliceLap?: number
+    /** início e fim do trecho reto, medidos da ponta esquerda do vão, m (issue #25) */
+    x0?: number
+    x1?: number
+    /** ancoragem de cada ponta no apoio (issue #25) */
+    anchorStart?: BarEndAnchorage
+    anchorEnd?: BarEndAnchorage
   }
   negLeft: BeamTopBar | null
   negRight: BeamTopBar | null

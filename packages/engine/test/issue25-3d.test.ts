@@ -109,11 +109,17 @@ describe('vigas', () => {
       const d = results.detailing.beams.find((x) => x.beamId === g.elementId && x.spanIndex === g.spanIndex)!
       const top = project.levels[g.levelIndex].elevation
       const { bw, h } = d.section
+      // nas pontas da viga a barra entra no pilar de apoio, até a face externa
+      // menos o cobrimento (issue #25): é o quanto pode passar do eixo
+      const sup = results.beamDesign
+        .filter((x) => x.beamId === g.elementId)
+        .flatMap((x) => [x.supports?.start, x.supports?.end])
+      const over = Math.max(0, ...sup.map((x) => (x ? x.back - cover.beam : 0)))
       for (const path of g.paths) {
         for (const [x, y, z] of pts(path)) {
           expect(z, g.id).toBeLessThanOrEqual(top - cover.beam + 1e-9)
           expect(z, g.id).toBeGreaterThanOrEqual(top - h + cover.beam - 1e-9)
-          expect(distToPath(beam.path, x, y), g.id).toBeLessThanOrEqual(bw / 2 - cover.beam + 1e-6)
+          expect(distToPath(beam.path, x, y), g.id).toBeLessThanOrEqual(Math.hypot(bw / 2 - cover.beam, over) + 1e-6)
         }
       }
     }

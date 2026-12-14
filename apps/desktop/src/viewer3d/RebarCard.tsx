@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { RebarGroup3D, RebarItem } from '@hyperframe/engine'
 import { fmt } from '../panels/format'
 import { IconClose } from '../components/Icons'
@@ -16,6 +17,19 @@ export function rebarElementLabel(g: Pick<RebarGroup3D, 'elementKind' | 'element
     : `Pilar ${g.elementName} · tramo ${g.spanIndex + 1}`
 }
 
+/**
+ * Barra de viga cuja ancoragem nos apoios pode ser editada a partir do 3D
+ * (issue #25): a positiva e as negativas. O identificador do grupo termina no
+ * nome da posição ("…:positive", "…:negLeft", "…:negRight-cut").
+ */
+export function rebarAnchorSlot(
+  g: Pick<RebarGroup3D, 'elementKind' | 'id'>,
+): 'positive' | 'negLeft' | 'negRight' | null {
+  if (g.elementKind !== 'beam') return null
+  const slot = (g.id.split(':').pop() ?? '').replace(/-cut$/, '')
+  return slot === 'positive' || slot === 'negLeft' || slot === 'negRight' ? slot : null
+}
+
 /** "3 Ø 12,5 · C = 420 cm" */
 export function rebarSpecLabel(g: Pick<RebarGroup3D, 'n' | 'phi' | 'unitLength'>): string {
   // contorno de concreto (vigota): não tem bitola
@@ -30,6 +44,7 @@ export default function RebarCard({
   isolated,
   onIsolate,
   onClose,
+  children,
 }: {
   group: RebarGroup3D
   /** pavimento da viga ou os dois níveis do tramo do pilar */
@@ -40,6 +55,8 @@ export default function RebarCard({
   isolated: boolean
   onIsolate: (on: boolean) => void
   onClose: () => void
+  /** edição ligada à barra (ancoragem nos apoios) */
+  children?: ReactNode
 }) {
   const only = group.elementKind === 'beam' ? 'esta viga' : group.elementKind === 'slab' ? 'esta laje' : 'este pilar'
   return (
@@ -50,7 +67,7 @@ export default function RebarCard({
         left: 10,
         bottom: 10,
         zIndex: 3,
-        width: 300,
+        width: children ? 380 : 300,
         background: 'var(--bg-1)',
         border: '1px solid var(--border-strong)',
         borderRadius: 8,
@@ -85,6 +102,7 @@ export default function RebarCard({
           {steelRow.note ? <div style={{ marginTop: 2 }}>{steelRow.note}</div> : null}
         </div>
       )}
+      {children}
       <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
         <button className="btn" style={{ height: 24, fontSize: 11 }} onClick={() => onIsolate(!isolated)}>
           {isolated ? 'Ver todos os elementos' : `Ver só ${only}`}

@@ -13,6 +13,7 @@
  */
 
 import type {
+  BarEndAnchorage,
   BeamDetailSpan,
   BeamRebarCheck,
   BeamServiceResult,
@@ -23,6 +24,7 @@ import type {
   RebarCheckItem,
 } from '../analysis/types'
 import type { CAA } from '../model/types'
+import { HOOK_LABEL } from '../nbr/nbr6118/anchorage'
 import { crackLimit, crackWidth } from '../nbr/nbr6118/cracking'
 import { evaluateArrangement, placeBars } from '../nbr/nbr6118/columnDesign'
 import { envelopeMax, stirrupMaxSpacing, stirrupRequired } from '../nbr/nbr6118/stirrupBands'
@@ -96,6 +98,137 @@ export function flexureCapacity(inp: {
 }
 
 export { stirrupMaxSpacing, stirrupRequired }
+
+/** comprimento em cm, com uma casa só quando precisa */
+const cmTxt = (v: number): string => {
+  const x = Math.round(v * 1000) / 10
+  return Number.isInteger(x) ? String(x) : f(x, 1)
+}
+
+/**
+ * Verificações da ancoragem de uma ponta de barra de viga no apoio (issue #25).
+ *
+ * Positivas (§18.3.2.4.1): no apoio de extremidade, o comprimento a partir da
+ * face tem de alcançar máx(lb,nec; r + 5,5φ; 6 cm) e caber no apoio; no
+ * intermediário, 10φ. Negativas de extremidade: lb,nec (§9.4.2.5) a partir da
+ * face; quando o trecho reto não basta, a perna da dobra completa a ancoragem
+ * (§9.4.2.1 — ancoragem com curvatura na extremidade), e isso é dito. Ganchos
+ * (§9.4.2.3): ponta reta mínima e altura que cabe na viga.
+ *
+ * Para não encher a lista, a ponta em balanço, o apoio intermediário e o
+ * gancho só aparecem quando foram editados ou quando não atendem.
+ */
+/**
+ * A ancoragem de uma ponta atende? Uma regra só, usada pela lista de
+ * verificações e pela linha de edição da interface.
+ *  - `enough`: o trecho a partir da face cobre o exigido (§18.3.2.4.1 / §9.4.2.5)
+ *  - `byLeg`: barra superior dobrada cujo trecho reto não basta, mas reto +
+ *    perna da dobra cobre ℓb,nec sem gancho (§9.4.2.1)
+ *  - `fits`: a barra não passa do apoio
+ */
+export function anchorageVerdict(
+  a: BarEndAnchorage,
+  top: boolean,
+): { fits: boolean; enough: boolean; byLeg: boolean; ok: boolean } {
+  const tol = 0.005
+  const fits = a.available === undefined || a.embed <= a.available + tol
+  const enough = a.embed + tol >= a.required
+  if (top) {
+    const dev = a.developed ?? a.embed + a.hookLength
+    const byLeg = !enough && a.kind !== 'reta' && dev + tol >= (a.lbNecStraight ?? a.lbNec)
+    return { fits, enough, byLeg, ok: fits && (enough || byLeg) }
+  }
+  if (a.support === 'livre') return { fits: true, enough: true, byLeg: false, ok: true }
+  if (a.support === 'intermediario') return { fits: true, enough, byLeg: false, ok: enough }
+  return { fits, enough, byLeg: false, ok: fits && enough }
+}
+
+export function anchorageItems(
+  id: string,
+  label: string,
+  a: BarEndAnchorage,
+  phi: number,
+  h: number,
+  cover: number,
+  top: boolean,
+): RebarCheckItem[] {
+  const out: RebarCheckItem[] = []
+  const tol = 0.005
+  const where = a.supportName ? ` ${a.supportName}` : ''
+  const kindTxt = HOOK_LABEL[a.kind]
+  const bond = a.goodBond ? '' : ', má aderência'
+  const nums = `ℓb,nec = ${cmTxt(a.lbNec)} cm (α = ${f(a.alpha, 1)}, ℓb = ${cmTxt(a.lb)} cm${bond}, As,calc ${cm2(a.asCalc)} / As,ef ${cm2(a.asEf)} cm²)`
+  const { fits, enough, byLeg, ok } = anchorageVerdict(a, top)
+  const fitTxt = fits
+    ? ''
+    : ` — passa do apoio: cabem ${cmTxt(a.available ?? 0)} cm (largura ${cmTxt(a.supportWidth ?? 0)} cm menos o cobrimento)`
+
+  if (top) {
+    if (a.support === 'extremo' || a.manual || !enough) {
+      const dev = a.developed ?? a.embed + a.hookLength
+      const straight = a.lbNecStraight ?? a.lbNec
+      out.push({
+        id: `${id}-anc`,
+        label: `${label}: ancoragem no apoio${where}`,
+        ok,
+        detail:
+          `${kindTxt}: trecho reto ℓ = ${cmTxt(a.embed)} cm ${enough ? '≥' : '<'} ${nums}` +
+          (enough
+            ? ' · §9.4.2.5'
+            : byLeg
+              ? ` — completada pela perna da dobra: reto + perna = ${cmTxt(dev)} cm ≥ ℓb,nec sem gancho = ${cmTxt(straight)} cm (§9.4.2.1)`
+              : ` — reto + perna = ${cmTxt(dev)} cm < ℓb,nec sem gancho = ${cmTxt(straight)} cm: reduza a bitola, leve mais barras ao apoio, aumente a perna ou alargue o apoio`) +
+          fitTxt,
+      })
+    }
+  } else if (a.support === 'extremo' || a.support === 'indefinido') {
+    if (a.support === 'extremo' || a.manual || !enough) {
+      out.push({
+        id: `${id}-anc`,
+        label: `${label}: ancoragem no apoio${where}`,
+        ok,
+        detail:
+          `${kindTxt}: ℓ = ${cmTxt(a.embed)} cm a partir da face ${enough ? '≥' : '<'} exigido ${cmTxt(a.required)} cm — ${nums} · §18.3.2.4.1` +
+          (enough
+            ? ''
+            : a.kind === 'reta'
+              ? ' — não basta: use gancho, leve mais barras até o apoio ou reduza a bitola'
+              : ' — não basta: leve mais barras até o apoio, reduza a bitola ou alargue o apoio') +
+          fitTxt,
+      })
+    }
+  } else if (a.support === 'intermediario' && (a.manual || !enough)) {
+    out.push({
+      id: `${id}-anc`,
+      label: `${label}: ancoragem no apoio intermediário${where}`,
+      ok,
+      detail: `ℓ = ${cmTxt(a.embed)} cm além da face ${enough ? '≥' : '<'} 10φ = ${cmTxt(a.required)} cm (§18.3.2.4.1)`,
+    })
+  }
+
+  if (a.kind !== 'reta') {
+    const tailOk = a.tail + 0.0005 >= a.tailMin
+    const room = Math.max(h - 2 * cover, 0)
+    // sem apoio identificado vale a perna da regra antiga (h − 2c arredondado)
+    const heightOk = a.hookHeight <= room + tol || (!a.manual && a.support === 'indefinido')
+    const thick = phi > 0.032 + 1e-9
+    if (a.manual || !tailOk || !heightOk || thick) {
+      out.push({
+        id: `${id}-hook`,
+        label: `${label}: gancho no apoio${where}`,
+        ok: tailOk && heightOk,
+        detail:
+          `${kindTxt}: ponta reta ${cmTxt(a.tail)} cm ${tailOk ? '≥' : '<'} ${Math.round(a.tailMin / phi)}φ = ${cmTxt(a.tailMin)} cm (§9.4.2.3); pino de ${cmTxt(a.pinD)} cm (Tabela 9.1)` +
+          (heightOk ? '' : ` — o gancho ocupa ${cmTxt(a.hookHeight)} cm e a viga tem ${cmTxt(room)} cm entre cobrimentos`) +
+          (a.alpha >= 1
+            ? ` — cobrimento lateral de ${cmTxt(a.coverNormal)} cm < 3φ: o gancho não reduz o comprimento (α = 1,0)`
+            : '') +
+          (thick ? ' — gancho não recomendado para φ > 32 mm (§9.4.2.1)' : ''),
+      })
+    }
+  }
+  return out
+}
 
 const worst = (items: RebarCheckItem[]): 'ok' | 'atencao' | 'falha' =>
   items.some((i) => !i.ok && (i.severity ?? 'falha') === 'falha')
@@ -244,6 +377,23 @@ export function checkBeamSpan(
       ok: false,
       detail: `sem armadura para Md = ${f(design.negRight.md, 1)} kN·m`,
     })
+
+  // ------------------------------------------------- ancoragem nos apoios
+  const anc = (id: string, label: string, a: BarEndAnchorage | undefined, phi: number, top: boolean) => {
+    if (a) items.push(...anchorageItems(id, label, a, phi, h, ctx.cover, top))
+  }
+  if (detail.positive.n > 0) {
+    anc('pos-ancS', 'Positivo, ponta esquerda', detail.positive.anchorStart, detail.positive.phi, false)
+    anc('pos-ancE', 'Positivo, ponta direita', detail.positive.anchorEnd, detail.positive.phi, false)
+  }
+  for (const [key, name, nb] of [
+    ['negL', 'Negativo esquerdo', detail.negLeft],
+    ['negR', 'Negativo direito', detail.negRight],
+  ] as const) {
+    if (!nb || nb.shared) continue
+    anc(`${key}-ancS`, `${name}, ponta inicial`, nb.anchorStart, nb.phi, true)
+    anc(`${key}-ancE`, `${name}, ponta final`, nb.anchorEnd, nb.phi, true)
+  }
 
   // ------------------------------------------------------------- estribos
   const sh = design.shear

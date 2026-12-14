@@ -950,6 +950,25 @@ export interface RebarOverride {
   /** estribos: trecho junto ao apoio esquerdo/direito com passo próprio */
   left?: StirrupZone
   right?: StirrupZone
+  /**
+   * ancoragem das pontas da barra nos apoios (issue #25). Positiva: as duas
+   * pontas. Negativa de extremidade: `anchorStart` no 'negLeft' do 1º vão e
+   * `anchorEnd` no 'negRight' do último. Ausente = a solução do programa.
+   */
+  anchorStart?: BarAnchorage
+  anchorEnd?: BarAnchorage
+}
+
+/**
+ * Ancoragem de uma ponta de barra no apoio (issue #25): reta ou com gancho a
+ * 90°, a 135° (45° interno) ou a 180° (semicircular) — NBR 6118 §9.4.2.3.
+ */
+export interface BarAnchorage {
+  kind: 'reta' | 'g90' | 'g135' | 'g180'
+  /** da face interna do apoio até a extremidade da barra, m (ausente = o do programa) */
+  embed?: number
+  /** ponta reta do gancho, m (ausente = a mínima do tipo) */
+  tail?: number
 }
 
 /** trecho de estribos com passo próprio: comprimento a partir do apoio e passo, m */
