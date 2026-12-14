@@ -114,6 +114,15 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   sem a sobrecarga no talão e 83,9 / 21,3 com ela; fuste Mk = 31,8 kN·m/m. Com água a 1,50 m
   num plano de 3 m: solo 24,0 kN/m a 1,06 m, água 11,25 kN/m, subpressão 15 kN/m. Ka(30°, 20°)
   = 0,414 e Ka = cos β quando β = φ; K0 = 0,5; dente de 40 cm com passivo/2 = 5,4 kN/m.
+- Armadura superior das vigas (v0.2.70): âncoras à mão com lb = 30 cm (gancho) / 40 cm (reta),
+  al = 30 cm e ganchos de 44 cm, vãos de 4 e 5 m — apoio interno com momento nulo a 1,00 e
+  1,20 m: barra de 2,40 a 5,80 m, C = 3,40 + 0,88 ⇒ 4,30 m; extremidade (0,60): de −0,10 a
+  1,20 m, C = 2,20 m; prolongada nos dois vãos: de −0,10 a 9,10 m, C = 10,10 m; só para um
+  lado: C = 6,80 m. Porta-estribos com traspasse de 20 cm: 1,00–2,60 m e 5,60–8,00 m.
+- Viga alinhada pela face (v0.2.70): viga de 20 sobre pilar de 14 ⇒ deslocamento de ±3 cm e
+  sobra de 6 cm de um lado; pórtico de 5 m com 10 kN/m e eixo deslocado 15 cm ⇒ 25 kN por
+  pilar e M = 25 × 0,15 = 3,75 kN·m, igual ao da viga lançada 15 cm fora do eixo; a soma das
+  reações não muda com as vigas deslocadas.
   200 muros ao acaso: a base sugerida sempre fecha tombamento, deslizamento e tensão, e as
   tensões na base devolvem a resultante vertical. Fatores e sobrecarga mínima da NBR 11682
   conferidos em fontes secundárias (teses e memoriais), não no texto da norma

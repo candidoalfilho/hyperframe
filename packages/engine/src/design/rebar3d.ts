@@ -19,14 +19,22 @@ import { columnSectionInfo, columnWorldDirs, insetRectilinear } from '../model/c
 import type { Project, Vec2 } from '../model/types'
 import { coverFor } from '../nbr/nbr6118/materials'
 import { NEG_EDGE_EMBED, columnStirrupOffsets } from './detailing'
+import { beamAxisPath } from '../geometry/beamOutline'
 import { barLayers } from './rebarCheck'
 
-export type RebarCategory = 'viga-positiva' | 'viga-negativa' | 'viga-estribo' | 'pilar-barra' | 'pilar-estribo'
+export type RebarCategory =
+  | 'viga-positiva'
+  | 'viga-negativa'
+  | 'viga-montagem'
+  | 'viga-estribo'
+  | 'pilar-barra'
+  | 'pilar-estribo'
 
 /** categorias na ordem da legenda */
 export const REBAR_CATEGORIES: { id: RebarCategory; label: string; group: 'Vigas' | 'Pilares' }[] = [
   { id: 'viga-positiva', label: 'Positivas (fundo)', group: 'Vigas' },
   { id: 'viga-negativa', label: 'Negativas (topo)', group: 'Vigas' },
+  { id: 'viga-montagem', label: 'Porta-estribos', group: 'Vigas' },
   { id: 'viga-estribo', label: 'Estribos', group: 'Vigas' },
   { id: 'pilar-barra', label: 'Longitudinais', group: 'Pilares' },
   { id: 'pilar-estribo', label: 'Estribos', group: 'Pilares' },
@@ -272,14 +280,19 @@ function beamGroups(
       add('positive', 'viga-positiva', 'positiva', p.phi, p.length, p.pos, straight(p.n, p.phi, mid - run / 2, mid + run / 2, 'bottom', legS, legE))
     }
 
-    // ---- negativas: cavalgam o apoio; no apoio de extremidade entram no vão
-    const neg = (f: NonNullable<BeamDetailSpan['negLeft']>, side: 'left' | 'right', drop: number) => {
+    // ---- negativas: uma armadura por apoio, com o trecho reto que o
+    //      detalhamento gravou (a referência no outro lado do apoio não é barra)
+    const neg = (f: NonNullable<BeamDetailSpan['negLeft']>, side: 'left' | 'right') => {
+      if (f.shared) return
       const xc = side === 'left' ? sa : sb
       const leg = f.leg ?? 0
-      const range = (len: number): [number, number] => {
+      const legA = f.legStart ?? leg
+      const legB = f.legEnd ?? leg
+      const range = (len: number, x0?: number, x1?: number): [number, number] => {
+        if (x0 !== undefined && x1 !== undefined) return [sa + x0, sa + x1]
+        // dados sem a geometria gravada: regra antiga
         const run = Math.max(len - 2 * leg, 0.1)
         if (f.edge) return side === 'left' ? [xc - NEG_EDGE_EMBED, xc - NEG_EDGE_EMBED + run] : [xc + NEG_EDGE_EMBED - run, xc + NEG_EDGE_EMBED]
-        // prolongada: cobre o vão e sobra por igual além dos dois apoios
         if (f.through) {
           const over = Math.max(run - Lg, 0) / 2
           return side === 'left' ? [xc - over, xc - over + run] : [xc + over - run, xc + over]
@@ -288,24 +301,35 @@ function beamGroups(
       }
       const where = side === 'left' ? 'apoio esquerdo' : 'apoio direito'
       const slot = side === 'left' ? 'negLeft' : 'negRight'
-      const [a, b] = range(f.length)
-      const full = straight(f.n + (f.cut?.n ?? 0), f.phi, a, b, 'top', leg, leg, drop)
+      const [a, b] = range(f.length, f.x0, f.x1)
+      const full = straight(f.n + (f.cut?.n ?? 0), f.phi, a, b, 'top', legA, legB)
       if (!f.cut) {
         add(slot, 'viga-negativa', `negativa — ${where}${f.through ? ' (prolongada)' : ''}`, f.phi, f.length, f.pos, full)
         return
       }
       // escalonadas: as barras de dentro são as curtas (corte a 50% do momento)
-      const [ca, cb] = range(f.cut.length)
-      const short = straight(f.n + f.cut.n, f.phi, ca, cb, 'top', leg, leg, drop)
+      const [ca, cb] = range(f.cut.length, f.cut.x0, f.cut.x1)
+      const short = straight(f.n + f.cut.n, f.phi, ca, cb, 'top', legA, legB)
       const isShort = (i: number) => i % 2 === 1 && Math.floor(i / 2) < f.cut!.n
       add(slot, 'viga-negativa', `negativa — ${where}`, f.phi, f.length, f.pos, full.filter((_, i) => !isShort(i)))
       add(`${slot}-cut`, 'viga-negativa', `negativa escalonada — ${where}`, f.phi, f.cut.length, f.cut.pos, short.filter((_, i) => isShort(i)))
     }
-    if (d.negLeft) neg(d.negLeft, 'left', 0)
-    if (d.negRight) {
-      // no apoio interno as negativas dos dois vãos coexistem: a deste vão fica uma camada abaixo
-      const next = spans[k + 1]?.d.negLeft
-      neg(d.negRight, 'right', next ? next.phi + gapOf(next.phi) : 0)
+    if (d.negLeft) neg(d.negLeft, 'left')
+    if (d.negRight) neg(d.negRight, 'right')
+
+    // ---- porta-estribos: nos cantos do estribo, sob as negativas onde traspassam
+    const t = d.top
+    if (t && t.n > 0) {
+      const under = Math.max(d.negLeft?.phi ?? 0, d.negRight?.phi ?? 0)
+      add(
+        'top',
+        'viga-montagem',
+        'porta-estribo',
+        t.phi,
+        t.length,
+        t.pos,
+        straight(t.n, t.phi, sa + t.x0, sa + t.x1, 'top', 0, 0, under > 0 ? under + gapOf(under) : 0),
+      )
     }
 
     // ---- estribos: um laço por posição, trecho a trecho
@@ -380,7 +404,8 @@ export function buildRebar3D(
       const details = detailByBeam.get(beam.id)
       const sts = stations.get(beam.id)
       if (!details || !sts) continue
-      const g = pathGeom(beam.path)
+      // as barras acompanham o eixo real da seção (viga alinhada pela face, issue #42)
+      const g = pathGeom(beamAxisPath(beam))
       if (g.pts.length < 2) continue
       const spans = [...details]
         .sort((a, b) => a.spanIndex - b.spanIndex)

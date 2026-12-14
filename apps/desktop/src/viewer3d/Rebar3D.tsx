@@ -11,7 +11,7 @@ import { REBAR_COLOR, REBAR_SEL_COLOR, pickRebar, rebarSegments, type RebarSegme
  * linhas. A escolha da barra é feita no clique, pelo raio do cursor.
  */
 
-const LONGITUDINAL: RebarCategory[] = ['viga-positiva', 'viga-negativa', 'pilar-barra']
+const LONGITUDINAL: RebarCategory[] = ['viga-positiva', 'viga-negativa', 'viga-montagem', 'pilar-barra']
 /** tolerância do clique, em pixels */
 const PICK_PX = 6
 

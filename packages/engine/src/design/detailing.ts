@@ -1,6 +1,7 @@
 import type { Project, RebarOverride } from '../model/types'
 import type {
   BeamDetailSpan,
+  BeamTopBar,
   BeamRebarCheck,
   BeamServiceResult,
   BeamSpanDesign,
@@ -16,6 +17,8 @@ import { basicAnchorage, fbd, requiredAnchorage, shiftAl } from '../nbr/nbr6118/
 import { columnSectionInfo, insetRectilinear } from '../model/columnSection'
 import { placeBars } from '../nbr/nbr6118/columnDesign'
 import { checkBeamSpan, checkColumn } from './rebarCheck'
+import { planHangers, planTopBars, supportStations, TOP_EDGE_EMBED } from './topBars'
+import type { HangerPlan, TopBarGroup } from './topBars'
 
 /**
  * Detalhamento de vigas e pilares + tabela de aço por posição.
@@ -34,7 +37,7 @@ export const STOCK_BAR_LENGTH = 12
 /** entrada horizontal da negativa de EXTREMIDADE p/ dentro do apoio, m —
  *  aproximação (até a face externa − cobrimento num pilar usual); a ancoragem
  *  é completada pelo gancho vertical. Pilar estreito/largo: ajustar no editor. */
-export const NEG_EDGE_EMBED = 0.1
+export const NEG_EDGE_EMBED = TOP_EDGE_EMBED
 
 /**
  * Emenda por traspasse — NBR 6118 §9.5.2. Barras acima do comprimento
@@ -168,51 +171,90 @@ export function runDetailing(
   }
 
   // ---------------------------------------------------------------- vigas
-  // último vão de cada viga: define onde o positivo ganha gancho de ponta
-  const lastSpanIdx = new Map<string, number>()
+  // vãos de cada viga em ordem: a armadura superior é tratada na viga inteira
+  const spansByBeam = new Map<string, BeamSpanDesign[]>()
   for (const bd of beamDesign) {
-    lastSpanIdx.set(bd.beamId, Math.max(lastSpanIdx.get(bd.beamId) ?? 0, bd.spanIndex))
+    const l = spansByBeam.get(bd.beamId) ?? []
+    l.push(bd)
+    spansByBeam.set(bd.beamId, l)
+  }
+  for (const l of spansByBeam.values()) l.sort((x, y) => x.spanIndex - y.spanIndex)
+
+  const aPhi = (phi: number) => (Math.PI * phi * phi) / 4
+  const lbBasic = (phi: number) => basicAnchorage(phi, fydV, fbdGood)
+  const lbOf = (phi: number, asCalc: number, asEf: number, hook: boolean) =>
+    requiredAnchorage(lbBasic(phi), asCalc, asEf, phi, hook)
+  const ovFind = (beamId: string, spanIndex: number, slot: RebarOverride['slot']) =>
+    useOverrides
+      ? project.rebarOverrides?.find((o) => o.beamId === beamId && o.spanIndex === spanIndex && o.slot === slot)
+      : undefined
+  /** perna do gancho vertical: altura da viga menos os cobrimentos */
+  const legOf = (bd: BeamSpanDesign) => round5(Math.max(bd.section.h - 2 * coverBeam, 0.1))
+  /** decalagem al do diagrama (§17.4.2.2, modelo I) com o VSd da envoltória */
+  const alOf = (bd: BeamSpanDesign) => {
+    const posPhi = ovFind(bd.beamId, bd.spanIndex, 'positive')?.phi ?? bd.positive.barsPhi
+    const dUtil = Math.max(bd.section.h - coverBeam - 0.005 - posPhi / 2, 0.5 * bd.section.h)
+    return shiftAl(dUtil, bd.shear.vd, bd.shear.vc)
+  }
+  /** bitola do estribo adotada no vão (editor ou dimensionamento) */
+  const stirrupPhiOf = (bd: BeamSpanDesign) => {
+    const m = /φ\s*([\d.,]+)/.exec(bd.shear.spec)
+    const auto = bd.shear.phi ?? (m ? Number(m[1].replace(',', '.')) / 1000 : 0.005)
+    return ovFind(bd.beamId, bd.spanIndex, 'stirrup')?.phi ?? auto
+  }
+  /** porta-estribo: 2 barras, nunca mais finas que o estribo (mínimo φ6,3) */
+  const hangerOf = (bd: BeamSpanDesign) => {
+    const ov = ovFind(bd.beamId, bd.spanIndex, 'top')
+    const st = stirrupPhiOf(bd)
+    const phi = ov?.phi ?? (st <= 0.0063 + 1e-9 ? 0.0063 : st <= 0.008 + 1e-9 ? 0.008 : 0.01)
+    return { ov, n: Math.max(0, Math.round(ov?.n ?? 2)), phi, lap: Math.max(15 * phi, 0.2) }
+  }
+  // armadura superior da viga inteira: uma negativa por apoio + porta-estribos
+  const topPlans = new Map<string, { groups: TopBarGroup[]; hangers: HangerPlan[]; x: number[]; pos: Map<TopBarGroup, { pos: number; cut?: number }> }>()
+  for (const [beamId, list] of spansByBeam) {
+    const inputs = list.map((bd) => ({
+      length: bd.length,
+      leg: legOf(bd),
+      al: alOf(bd),
+      negLeft: bd.negLeft,
+      negRight: bd.negRight,
+      ovLeft: ovFind(beamId, bd.spanIndex, 'negLeft'),
+      ovRight: ovFind(beamId, bd.spanIndex, 'negRight'),
+    }))
+    const groups = planTopBars(inputs, { lb: lbOf })
+    const hangers = planHangers(list, groups, (i) => hangerOf(list[i]).lap)
+    topPlans.set(beamId, { groups, hangers, x: supportStations(list), pos: new Map() })
   }
 
   const beams: BeamDetailSpan[] = []
-  for (const bd of beamDesign) {
+  const pendingRefs: { ref: BeamTopBar; plan: { pos: Map<TopBarGroup, { pos: number }> }; g: TopBarGroup }[] = []
+  for (const bd of [...spansByBeam.values()].flat()) {
     const reps = levelsPerPlan.get(planOfBeam.get(bd.beamId) ?? '') ?? 1
     const { bw, h } = bd.section
     const L = bd.length
     // numeração por beamId: o mesmo NOME (V1) pode repetir em plantas distintas
     const group = bd.beamId
     const el = `Viga ${bd.beamName} vão ${bd.spanIndex + 1}`
-    // perna do gancho vertical: altura da viga menos os cobrimentos
-    const leg = round5(Math.max(h - 2 * coverBeam, 0.1))
+    const leg = legOf(bd)
+    const siblings = spansByBeam.get(bd.beamId)!
+    /** posição deste vão na viga (0 = primeiro) */
+    const k = siblings.indexOf(bd)
 
     // ajustes do editor de armaduras (n/φ/passo manuais por posição)
-    const ovOf = (slot: RebarOverride['slot']) =>
-      useOverrides
-        ? project.rebarOverrides?.find(
-            (o) => o.beamId === bd.beamId && o.spanIndex === bd.spanIndex && o.slot === slot,
-          )
-        : undefined
-    const aPhi = (phi: number) => (Math.PI * phi * phi) / 4
+    const ovOf = (slot: RebarOverride['slot']) => ovFind(bd.beamId, bd.spanIndex, slot)
     const manualNote = (asCalc: number, n: number, phi: number): string =>
       n * aPhi(phi) + 1e-12 < asCalc
         ? 'AJUSTE MANUAL — As efetivo MENOR que o calculado!'
         : 'ajuste manual do engenheiro'
 
-    const lbBasic = (phi: number) => basicAnchorage(phi, fydV, fbdGood)
-    const lbOf = (phi: number, asCalc: number, asEf: number, hook: boolean) =>
-      requiredAnchorage(lbBasic(phi), asCalc, asEf, phi, hook)
-
-    // decalagem al do diagrama (§17.4.2.2, modelo I) com o VSd da envoltória
     const ovP = ovOf('positive')
     const posPhi = ovP?.phi ?? bd.positive.barsPhi
     const posN = ovP?.n ?? bd.positive.barsN
-    const dUtil = Math.max(h - coverBeam - 0.005 - posPhi / 2, 0.5 * h)
-    const al = shiftAl(dUtil, bd.shear.vd, bd.shear.vc)
 
     // positivos: vão + ancoragem; gancho vertical (α=0,7) nas pontas EXTREMAS;
     // acima de 12 m a barra é emendada por traspasse (§9.5.2)
-    const hookStart = bd.spanIndex === 0
-    const hookEnd = bd.spanIndex === (lastSpanIdx.get(bd.beamId) ?? bd.spanIndex)
+    const hookStart = k === 0
+    const hookEnd = k === siblings.length - 1
     const asEfPos = ovP ? posN * aPhi(posPhi) : bd.positive.asProvided || bd.positive.as
     const legStart = hookStart ? leg : 0
     const legEnd = hookEnd ? leg : 0
@@ -251,116 +293,152 @@ export function runDetailing(
       posNotes.join(' · ') || undefined,
     )
 
-    // negativos: corte pelo DIAGRAMA REAL — x do momento nulo + al + lb,nec
-    // (§18.3.2.4); com ≥ 4 barras, metade escalona no ponto de 50% do momento.
-    // Apoio de EXTREMIDADE: a barra entra só p/ o lado do vão e ANCORA no
-    // apoio com gancho (embed NEG_EDGE_EMBED p/ dentro do apoio) — a versão
-    // simétrica 2·side vale apenas em apoio interno (cavalga os dois vãos).
-    const negOf = (f: BeamSpanDesign['negLeft'], slot: 'negLeft' | 'negRight') => {
-      const ov = ovOf(slot)
-      if (!f || (ov?.n ?? f.barsN) <= 0) return null
-      const isEdge =
-        slot === 'negLeft'
-          ? bd.spanIndex === 0
-          : bd.spanIndex === (lastSpanIdx.get(bd.beamId) ?? bd.spanIndex)
-      const nTot = ov?.n ?? f.barsN
-      const phi = ov?.phi ?? f.barsPhi
-      const asEf = ov ? nTot * aPhi(phi) : f.asProvided || f.as
-      const lbHook = lbOf(phi, f.as, asEf, true)
-      const sideFull = Math.min(
-        f.cutZero !== undefined && f.cutZero > 0 ? f.cutZero + al + lbHook : 0.25 * L + al + lbHook,
-        L,
-      )
-      const runFull = isEdge
-        ? round5(Math.max(sideFull + NEG_EDGE_EMBED, lbHook + NEG_EDGE_EMBED))
-        : round5(Math.max(2 * sideFull, 2 * lbHook))
-      const lenAuto = round5(runFull + 2 * leg)
-      // continuidade: a barra segue pelo vão inteiro e ancora além do outro apoio
-      const through = !!ov?.through
-      const lenThrough = round5(
-        L + lbOf(phi, f.as, asEf, false) + (isEdge ? NEG_EDGE_EMBED + leg : sideFull),
-      )
-      const lenNeeded = through ? Math.max(lenThrough, lenAuto) : lenAuto
-      const manualLen = ov?.length && ov.length > 0 ? Math.round(ov.length * 100) / 100 : null
-      const lenFull = manualLen ?? lenNeeded
-      const extra = {
-        lengthAuto: lenNeeded,
-        manual: ov ? true : undefined,
-        through: through || undefined,
+    // negativas: UMA armadura por apoio, cortada de cada lado pelo DIAGRAMA
+    // REAL daquele vão — x do momento nulo + al + lb,nec (§18.3.2.4); com ≥ 4
+    // barras, metade escalona no ponto de 50% do momento. Apoio de EXTREMIDADE:
+    // a barra entra só p/ o lado do vão e ANCORA no apoio com gancho. O plano
+    // da viga inteira vem de `planTopBars`; aqui cada barra é gravada no vão
+    // que guarda o registro, e os outros lados atendidos levam a referência.
+    const plan = topPlans.get(bd.beamId)!
+    const x0Span = plan.x[k]
+    const negOf = (slot: 'negLeft' | 'negRight'): BeamTopBar | null => {
+      const isHome = (g: TopBarGroup) => g.home.span === k && g.home.slot === slot
+      const g = plan.groups.find((x) => isHome(x) || x.refs.some((r) => r.span === k && r.slot === slot))
+      if (!g) return null
+      const nTot = g.n + (g.cut?.n ?? 0)
+      const ownThrough = !!ovOf(slot)?.through
+      if (!isHome(g)) {
+        const home = siblings[g.home.span]
+        const ref: BeamTopBar = {
+          n: nTot,
+          phi: g.phi,
+          length: g.length,
+          manual: g.manual || undefined,
+          through: ownThrough || undefined,
+          shared: true,
+          home: { spanIndex: home.spanIndex, slot: g.home.slot },
+        }
+        // o N da posição só existe depois de a barra ser gravada no seu vão
+        pendingRefs.push({ ref, plan, g })
+        return ref
       }
-      const baseNote = through
-        ? 'negativo prolongado pelo vão inteiro (continuidade entre apoios)'
-        : isEdge
-        ? 'negativo de extremidade: corte no momento nulo + al + lb, ancorado no apoio com gancho (§18.3.2.4/§9.4 — confira a entrada no pilar)'
-        : f.cutZero !== undefined && f.cutZero > 0
-          ? 'negativo: corte no momento nulo da envoltória + al + lb (§18.3.2.4)'
-          : 'negativo: 2·(0,25·ℓ + al) + ganchos — envoltória sem tração definida'
+      const asEf = nTot * aPhi(g.phi)
+      const sp = planSplices(g.length, lbBasic(g.phi), lbOf(g.phi, g.asRequired, asEf, false), g.phi)
+      const baseNote = g.through
+        ? g.supports.length > 1
+          ? `negativo corrido: atende ${g.supports.length} apoios (continuidade)`
+          : 'negativo prolongado pelo vão inteiro (continuidade entre apoios)'
+        : g.edge
+          ? 'negativo de extremidade: corte no momento nulo + al + lb, ancorado no apoio com gancho (§18.3.2.4/§9.4 — confira a entrada no pilar)'
+          : g.byDiagram
+            ? 'negativo: corte no momento nulo da envoltória + al + lb, de cada lado do apoio (§18.3.2.4)'
+            : 'negativo: 0,25·ℓ + al de cada lado do apoio + ganchos — envoltória sem tração definida'
       const notes = (more?: string) =>
         [
           baseNote,
           more,
-          manualLen !== null ? 'comprimento de corte ajustado manualmente' : undefined,
-          ov ? manualNote(f.as, nTot, phi) : undefined,
+          sp.pieces > 1
+            ? `${sp.pieces - 1} emenda(s) por traspasse l0t=${Math.round(sp.lap * 100)} cm (§9.5.2)`
+            : undefined,
+          g.manualLength ? 'comprimento de corte ajustado manualmente' : undefined,
+          g.manual ? manualNote(g.asRequired, nTot, g.phi) : undefined,
         ]
           .filter(Boolean)
           .join(' · ')
-      // escalonamento: corta metade das barras no ponto de 50% do momento
-      // (não se aplica à barra prolongada nem ao comprimento informado)
-      if (
-        !through &&
-        manualLen === null &&
-        nTot >= 4 &&
-        f.cutHalf !== undefined &&
-        f.cutZero !== undefined &&
-        f.cutZero > 0
-      ) {
-        const nShort = Math.floor(nTot / 2)
-        const sideShort = Math.min(f.cutHalf + al + lbHook, sideFull)
-        const runShort = isEdge
-          ? round5(Math.max(sideShort + NEG_EDGE_EMBED, lbHook + NEG_EDGE_EMBED))
-          : round5(Math.max(2 * sideShort, 2 * lbHook))
-        const lenShort = round5(runShort + 2 * leg)
-        if (lenShort < lenFull - 0.1) {
-          const nFull = nTot - nShort
-          const pFull = pushItem(group, bd.beamId, phi, nFull, lenFull, el, reps, notes())
-          const pShort = pushItem(
+      const pFull = pushItem(
+        group,
+        bd.beamId,
+        g.phi,
+        g.n * sp.pieces,
+        sp.pieces > 1 ? sp.pieceLength : g.length,
+        el,
+        reps,
+        notes(),
+      )
+      const pShort = g.cut
+        ? pushItem(
             group,
             bd.beamId,
-            phi,
-            nShort,
-            lenShort,
+            g.phi,
+            g.cut.n,
+            g.cut.length,
             el,
             reps,
             notes('escalonada (corte a 50% do momento do apoio)'),
           )
-          return {
-            n: nFull,
-            phi,
-            length: lenFull,
-            pos: pFull,
-            leg,
-            edge: isEdge || undefined,
-            cut: { n: nShort, length: lenShort, pos: pShort },
-            ...extra,
-          }
+        : undefined
+      plan.pos.set(g, { pos: pFull, cut: pShort })
+      const legMax = Math.max(g.legStart, g.legEnd)
+      return {
+        n: g.n,
+        phi: g.phi,
+        length: g.length,
+        lengthAuto: g.lengthAuto,
+        manual: g.manual || undefined,
+        through: g.through || undefined,
+        pos: pFull,
+        leg: legMax > 0 ? legMax : undefined,
+        edge: g.edge || undefined,
+        cut: g.cut
+          ? { n: g.cut.n, length: g.cut.length, pos: pShort, x0: g.cut.x0 - x0Span, x1: g.cut.x1 - x0Span }
+          : undefined,
+        x0: g.x0 - x0Span,
+        x1: g.x1 - x0Span,
+        legStart: g.legStart,
+        legEnd: g.legEnd,
+        splices: sp.pieces > 1 ? sp.pieces - 1 : undefined,
+        spliceLap: sp.pieces > 1 ? sp.lap : undefined,
+      }
+    }
+    const negLeft = negOf('negLeft')
+    const negRight = negOf('negRight')
+
+    // porta-estribos: 2 barras de montagem no trecho da face superior sem
+    // negativas, traspassadas com elas (traspasse construtivo: 15φ ≥ 20 cm,
+    // os mínimos do §9.5.2.2.1). Não entram em nenhuma verificação.
+    const hg = plan.hangers.find((x) => x.span === k)
+    let top: BeamDetailSpan['top'] = null
+    if (hg) {
+      const hp = hangerOf(bd)
+      const lenAuto = round5(hg.x1 - hg.x0)
+      const manualLen = hp.ov?.length && hp.ov.length > 0 ? Math.round(hp.ov.length * 100) / 100 : null
+      const len = manualLen ?? lenAuto
+      // comprimento informado: barra centrada no trecho sem negativas
+      const hx0 = manualLen === null ? hg.x0 : hg.center - len / 2
+      const hPos = pushItem(
+        group,
+        bd.beamId,
+        hp.phi,
+        hp.n,
+        len,
+        el,
+        reps,
+        ['porta-estribo (armadura de montagem, não entra no cálculo)', hp.ov ? 'ajuste manual do engenheiro' : undefined]
+          .filter(Boolean)
+          .join(' · '),
+      )
+      if (hPos > 0) {
+        top = {
+          n: hp.n,
+          phi: hp.phi,
+          length: len,
+          lengthAuto: lenAuto,
+          manual: hp.ov ? true : undefined,
+          pos: hPos,
+          x0: hx0 - x0Span,
+          x1: hx0 + len - x0Span,
         }
       }
-      const p = pushItem(group, bd.beamId, phi, nTot, lenFull, el, reps, notes())
-      return { n: nTot, phi, length: lenFull, pos: p, leg, edge: isEdge || undefined, ...extra }
     }
-    const negLeft = negOf(bd.negLeft, 'negLeft')
-    const negRight = negOf(bd.negRight, 'negRight')
 
     // estribos: bitola, ramos, passo e trechos junto aos apoios vêm do editor;
     // sem ajuste, o que o dimensionamento escolheu — bitola e trechos (um só,
     // ou as faixas da issue #38)
     const ovSt = ovOf('stirrup')
     const spacingMatch = /c\/ (\d+)/.exec(bd.shear.spec)
-    const phiMatch = /φ\s*([\d.,]+)/.exec(bd.shear.spec)
-    const stPhiAuto = bd.shear.phi ?? (phiMatch ? Number(phiMatch[1].replace(',', '.')) / 1000 : 0.005)
     // passo seguro para o vão inteiro: o menor que o dimensionamento adotou
     const spacingAuto = bd.shear.spacing ?? (spacingMatch ? Number(spacingMatch[1]) / 100 : 0.15)
-    const stPhi = ovSt?.phi ?? stPhiAuto
+    const stPhi = stirrupPhiOf(bd)
     const legs = Math.max(2, Math.round(ovSt?.legs ?? 2))
     const zoneOk = (z?: { length: number; spacing: number }) =>
       z && z.length > 0.01 && z.spacing > 0.01 ? z : undefined
@@ -428,6 +506,7 @@ export function runDetailing(
       },
       negLeft,
       negRight,
+      top,
       stirrup: {
         phi: stPhi,
         spacing,
@@ -440,6 +519,8 @@ export function runDetailing(
       },
     })
   }
+
+  for (const { ref, plan, g } of pendingRefs) ref.pos = plan.pos.get(g)?.pos
 
   // ---------------------------------------------------------------- pilares
   const columns: ColumnDetailInfo[] = []

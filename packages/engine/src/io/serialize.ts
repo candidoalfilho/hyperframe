@@ -53,6 +53,10 @@ export function normalizeProject(p: Project): Project {
       if (beam.segmentSections !== undefined && !Array.isArray(beam.segmentSections)) {
         beam.segmentSections = undefined
       }
+      // deslocamento do eixo (issue #42): só número finito e diferente de zero
+      if (beam.offset !== undefined && (typeof beam.offset !== 'number' || !Number.isFinite(beam.offset) || beam.offset === 0)) {
+        delete beam.offset
+      }
     }
   }
   for (const col of p.columns) {

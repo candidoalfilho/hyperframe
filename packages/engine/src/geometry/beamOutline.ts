@@ -61,6 +61,16 @@ export function offsetPolyline(pts: Vec2[], d: number): Vec2[] {
   return out
 }
 
+/**
+ * Eixo REAL da seção da viga em planta: a linha de lançamento deslocada de
+ * `beam.offset` (viga alinhada pela face do pilar, issue #42). Sem
+ * deslocamento, o próprio traçado.
+ */
+export function beamAxisPath(beam: Pick<Beam, 'path' | 'offset'>): Vec2[] {
+  const d = beam.offset ?? 0
+  return Math.abs(d) < 1e-9 ? beam.path : offsetPolyline(beam.path, d)
+}
+
 /** caminho sem vértices repetidos; `seg[i]` = trecho original do vértice i */
 function cleanPath(path: Vec2[]): { pts: Vec2[]; seg: number[] } {
   const pts: Vec2[] = []
@@ -219,7 +229,16 @@ function visibleParts(ax: number, ay: number, bx: number, by: number, clippers: 
  * escondem as vigas (as seções dos pilares do pavimento).
  */
 export function beamPlanOutlines(beams: Beam[], obstacles: Vec2[][] = []): Map<string, OutlineSeg[]> {
-  const cleaned = beams.map((b) => ({ b, ...cleanPath(b.path) })).filter((x) => x.pts.length >= 2)
+  // `pts` é o eixo real da seção (com o deslocamento da viga); `launch` é a
+  // linha de lançamento, que decide QUEM encontra quem — duas vigas que se
+  // tocam no lançamento continuam se encontrando depois de alinhadas pela face
+  const cleaned = beams
+    .map((b) => {
+      const c = cleanPath(b.path)
+      const d = b.offset ?? 0
+      return { b, seg: c.seg, launch: c.pts, pts: Math.abs(d) < 1e-9 || c.pts.length < 2 ? c.pts : offsetPolyline(c.pts, d) }
+    })
+    .filter((x) => x.pts.length >= 2)
 
   // ---- 1. pontas prolongadas até a face de fora da viga em que morrem
   /**
@@ -230,6 +249,7 @@ export function beamPlanOutlines(beams: Beam[], obstacles: Vec2[][] = []): Map<s
   const extension = (
     self: (typeof cleaned)[number],
     end: Vec2,
+    launchEnd: Vec2,
     tx: number,
     ty: number,
     halfSelf: number,
@@ -238,17 +258,21 @@ export function beamPlanOutlines(beams: Beam[], obstacles: Vec2[][] = []): Map<s
     const cuts: HalfPlane[] = []
     for (const o of cleaned) {
       if (o.b.id === self.b.id) continue
+      if (nearestOnPath(o.launch, launchEnd).d > TOUCH) continue
       const n = nearestOnPath(o.pts, end)
-      if (n.d > TOUCH) continue
       const sin = Math.abs(tx * n.ty - ty * n.tx)
       // quase paralelas: continuação da mesma linha, nada a prolongar
       if (sin < 0.3) continue
       const cos = Math.abs(tx * n.tx + ty * n.ty)
       const halfO = Math.max(o.b.section.bw, ...(o.b.segmentSections ?? []).map((s) => s?.bw ?? 0)) / 2
-      ext = Math.max(ext, Math.min((halfO + halfSelf * cos) / sin, 4 * halfO + 2 * halfSelf))
       // normal da outra viga apontando para onde esta ponta sai
       const sign = -n.ty * tx + n.tx * ty >= 0 ? 1 : -1
-      cuts.push({ qx: n.x, qy: n.y, nx: -n.ty * sign, ny: n.tx * sign, c: halfO })
+      const nx = -n.ty * sign
+      const ny = n.tx * sign
+      // quanto a ponta já passou do eixo real da outra viga (negativo: ficou aquém)
+      const past = (end.x - n.x) * nx + (end.y - n.y) * ny
+      ext = Math.max(ext, Math.min(Math.max(halfO - past + halfSelf * cos, 0) / sin, 4 * halfO + 2 * halfSelf + Math.abs(past)))
+      cuts.push({ qx: n.x, qy: n.y, nx, ny, c: halfO })
     }
     return { ext, cuts }
   }
@@ -256,7 +280,7 @@ export function beamPlanOutlines(beams: Beam[], obstacles: Vec2[][] = []): Map<s
   const pieces: Piece[] = []
   const byBeam = new Map<string, Piece[]>()
   for (const c of cleaned) {
-    const { b, pts, seg } = c
+    const { b, pts, seg, launch } = c
     const n = pts.length
     const dir = (i: number, j: number) => {
       const L = Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y) || 1
@@ -265,8 +289,8 @@ export function beamPlanOutlines(beams: Beam[], obstacles: Vec2[][] = []): Map<s
     const t0 = dir(0, 1)
     const t1 = dir(n - 2, n - 1)
     const halfOf = (i: number) => (b.segmentSections?.[seg[i]] ?? b.section).bw / 2
-    const e0 = extension(c, pts[0], -t0.x, -t0.y, halfOf(0))
-    const e1 = extension(c, pts[n - 1], t1.x, t1.y, halfOf(n - 2))
+    const e0 = extension(c, pts[0], launch[0], -t0.x, -t0.y, halfOf(0))
+    const e1 = extension(c, pts[n - 1], launch[launch.length - 1], t1.x, t1.y, halfOf(n - 2))
     const ext = pts.map((p) => ({ ...p }))
     ext[0] = { x: pts[0].x - t0.x * e0.ext, y: pts[0].y - t0.y * e0.ext }
     ext[n - 1] = { x: pts[n - 1].x + t1.x * e1.ext, y: pts[n - 1].y + t1.y * e1.ext }

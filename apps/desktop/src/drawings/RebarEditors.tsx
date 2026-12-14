@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type {
   BeamDetailSpan,
+  BeamTopBar,
   BeamRebarCheck,
   ColumnRebarCheck,
   RebarCheckItem,
@@ -172,7 +173,22 @@ function Frame({
 // vigas
 // ---------------------------------------------------------------------------
 
-type Slot = 'positive' | 'negLeft' | 'negRight'
+type Slot = 'positive' | 'negLeft' | 'negRight' | 'top'
+
+const mmTxt = (phi: number) => String(Math.round(phi * 10000) / 10).replace('.', ',')
+const SLOT_TXT = { negLeft: 'neg. esq.', negRight: 'neg. dir.' } as const
+
+/**
+ * Texto da linha de uma negativa que é a MESMA barra de outro apoio/vão (issue
+ * #42): no apoio interno a armadura é uma só, e a barra corrida atende vários
+ * apoios — a quantidade, a bitola e o comprimento são ajustados onde a barra
+ * está registrada.
+ */
+export function sharedBarText(bar: BeamTopBar): string {
+  const id = `${bar.pos ? `N${bar.pos} · ` : ''}${bar.n} φ ${mmTxt(bar.phi)}`
+  const where = bar.home ? ` — mesma barra do vão ${bar.home.spanIndex + 1}, ${SLOT_TXT[bar.home.slot]}` : ''
+  return id + where
+}
 
 function BarSlot({
   label,
@@ -187,7 +203,7 @@ function BarSlot({
   beamId: string
   spanIndex: number
   slot: Slot
-  bar: NonNullable<BeamDetailSpan['negLeft']> | BeamDetailSpan['positive']
+  bar: BeamTopBar | BeamDetailSpan['positive'] | NonNullable<BeamDetailSpan['top']>
   /** arranjo e área do dimensionamento automático, para comparar */
   programa: string
   disabled: boolean
@@ -199,6 +215,36 @@ function BarSlot({
   const n = bar.n + ('cut' in bar ? (bar.cut?.n ?? 0) : 0)
   const key = { beamId, spanIndex, slot }
   const manualLen = ov?.length !== undefined
+  const lenCm = Math.round(bar.length * 100)
+  const through = slot === 'negLeft' || slot === 'negRight'
+  const throughBox = through && (
+    <label
+      style={{ ...cell, fontSize: 11, cursor: 'pointer' }}
+      title="A barra segue pelo vão inteiro e ancora no outro apoio. Na ponta da viga ela substitui a negativa de extremidade; se a barra do outro apoio também for prolongada, as duas viram uma só"
+    >
+      <input
+        type="checkbox"
+        disabled={disabled}
+        checked={!!ov?.through}
+        onChange={(e) => set({ ...key, through: e.target.checked ? true : undefined })}
+      />
+      até o outro apoio
+    </label>
+  )
+  // a mesma barra de outro apoio: aqui só se liga ou desliga o prolongamento por este vão
+  if ('shared' in bar && bar.shared) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '2px 0' }}>
+        <span className="muted" style={{ ...muted, width: 62 }}>
+          {label}
+        </span>
+        <span className="mono" style={{ fontSize: 11 }} data-testid={`shared-${slot}-${spanIndex}`}>
+          {sharedBarText(bar)}
+        </span>
+        {throughBox}
+      </div>
+    )
+  }
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '2px 0' }}>
       <span className="muted" style={{ ...muted, width: 62 }}>
@@ -208,7 +254,7 @@ function BarSlot({
         <NumberField
           value={n}
           digits={0}
-          min={1}
+          min={slot === 'top' ? 2 : 1}
           max={24}
           disabled={disabled}
           title="Quantidade de barras"
@@ -223,37 +269,44 @@ function BarSlot({
           onChange={(p) => set({ ...key, n, phi: p })}
         />
       </span>
-      <span style={cell} title="Comprimento de corte da barra (desenvolvido, com ganchos). Vazio = calculado pelo programa">
+      <span
+        style={cell}
+        title="Comprimento de corte da barra (desenvolvido, com ganchos). Digite para fixar; o botão ↺ volta ao calculado pelo programa"
+      >
         <span className="muted" style={muted}>
           C
         </span>
-        <OptionalNumberField
-          value={manualLen ? Math.round(bar.length * 100) : undefined}
+        <NumberField
+          value={lenCm}
           digits={0}
           min={20}
           max={3000}
           disabled={disabled}
-          placeholder={String(Math.round((bar.lengthAuto ?? bar.length) * 100))}
           style={{ width: 52 }}
-          onCommit={(v) => set({ ...key, length: v === undefined ? undefined : v / 100 })}
+          onCommit={(v) => set({ ...key, length: v / 100 })}
         />
         <span className="muted" style={muted}>
           cm
         </span>
-      </span>
-      {slot !== 'positive' && (
-        <label style={{ ...cell, fontSize: 11, cursor: 'pointer' }} title="A barra segue pelo vão inteiro e ancora além do outro apoio (continuidade)">
-          <input
-            type="checkbox"
+        {manualLen ? (
+          <button
+            className="btn btn-ghost"
+            style={{ height: 20, fontSize: 11, padding: '0 5px' }}
             disabled={disabled}
-            checked={!!ov?.through}
-            onChange={(e) => set({ ...key, through: e.target.checked ? true : undefined })}
-          />
-          até o outro apoio
-        </label>
-      )}
+            title={`Voltar ao comprimento calculado (${Math.round((bar.lengthAuto ?? bar.length) * 100)} cm)`}
+            onClick={() => set({ ...key, length: undefined })}
+          >
+            ↺
+          </button>
+        ) : (
+          <span className="faint" style={{ fontSize: 10.5 }}>
+            calculado
+          </span>
+        )}
+      </span>
+      {throughBox}
       <span className="faint" style={{ fontSize: 10.5 }}>
-        programa: {programa}
+        {slot === 'top' ? programa : `programa: ${programa}`}
       </span>
     </div>
   )
@@ -426,7 +479,7 @@ export function BeamRebarEditor({ beamId }: { beamId: string }) {
         const bd = results.beamDesign.find((b) => b.beamId === beamId && b.spanIndex === sp.spanIndex)
         const ck = checks.find((c) => c.spanIndex === sp.spanIndex)
         const prog = (fd: { bars: string; as: number } | null | undefined) =>
-          fd ? `${fd.bars} (As = ${cm2(fd.as)} cm²)` : '—'
+          fd ? `${fd.bars.replace(/(\d)\.(\d)/g, '$1,$2')} (As = ${cm2(fd.as)} cm²)` : '—'
         return (
           <div key={sp.spanIndex} style={{ borderTop: '1px solid var(--border)', marginTop: 6, paddingTop: 4 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -463,6 +516,17 @@ export function BeamRebarEditor({ beamId }: { beamId: string }) {
                 slot="negRight"
                 bar={sp.negRight}
                 programa={prog(bd?.negRight)}
+                disabled={off}
+              />
+            )}
+            {sp.top && (
+              <BarSlot
+                label="porta-estr."
+                beamId={beamId}
+                spanIndex={sp.spanIndex}
+                slot="top"
+                bar={sp.top}
+                programa="montagem: não entra no cálculo"
                 disabled={off}
               />
             )}

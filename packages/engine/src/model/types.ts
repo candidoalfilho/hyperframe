@@ -147,6 +147,13 @@ export interface Beam {
   segmentSections?: (SectionRect | null)[]
   /** furos que atravessam a alma (NBR 6118 §13.2.5) */
   openings?: BeamOpening[]
+  /**
+   * Deslocamento do eixo da seção em relação à linha de lançamento, m
+   * (positivo = à esquerda de quem percorre o traçado). Serve para alinhar a
+   * face da viga à face do pilar (issue #42): as ligações continuam na linha
+   * de lançamento e a análise leva a excentricidade por braço rígido.
+   */
+  offset?: number
 }
 
 /**
@@ -921,7 +928,8 @@ export interface FoundationOverride {
 export interface RebarOverride {
   beamId: string
   spanIndex: number
-  slot: 'positive' | 'negLeft' | 'negRight' | 'stirrup'
+  /** 'top' = porta-estribos (armadura de montagem da face superior) */
+  slot: 'positive' | 'negLeft' | 'negRight' | 'top' | 'stirrup'
   /** barras longitudinais: quantidade */
   n?: number
   /** barras longitudinais: bitola, m · estribos: bitola do estribo, m */
@@ -930,7 +938,12 @@ export interface RebarOverride {
   spacing?: number
   /** barras longitudinais: comprimento de corte (desenvolvido, com ganchos), m */
   length?: number
-  /** negativas: a barra segue pelo vão inteiro até o outro apoio */
+  /**
+   * negativas: a barra segue pelo vão inteiro até o outro apoio. No apoio
+   * interno a armadura é uma só; o ajuste de quantidade, bitola e comprimento
+   * vale pelo lado do vão anterior ('negRight'), e `through` de cada lado
+   * prolonga a barra pelo vão daquele lado.
+   */
   through?: boolean
   /** estribos: número de ramos (2 = estribo simples, 4 = duplo) */
   legs?: number

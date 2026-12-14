@@ -1,5 +1,5 @@
 import { memo, type ReactElement } from 'react'
-import type { Beam, OutlineSeg } from '@hyperframe/engine'
+import { beamAxisPath, type Beam, type OutlineSeg } from '@hyperframe/engine'
 import { sectionLabel } from '../format'
 
 interface Props {
@@ -52,6 +52,11 @@ function BeamGlyph({
   const center = sel ? 'var(--sel)' : hov ? 'var(--blue)' : '#566078'
   const secOf = (i: number) => beam.segmentSections?.[i] ?? beam.section
 
+  // corpo da viga: no eixo real da seção (viga alinhada pela face do pilar
+  // fica deslocada); o tracejado continua no traçado, que é onde ela se liga
+  const axis = beamAxisPath(beam)
+  const shifted = axis !== beam.path && axis.length === beam.path.length
+
   const parts: ReactElement[] = []
   let longest = -1
   let li = 0
@@ -73,14 +78,17 @@ function BeamGlyph({
     }
     const nx = (-dy / L) * half
     const ny = (dx / L) * half
+    // deslocamento do corpo em relação ao traçado, em pixels
+    const ox = shifted ? (axis[i].x - a.x) * k : 0
+    const oy = shifted ? -(axis[i].y - a.y) * k : 0
     parts.push(
       <g key={i}>
         {(sel || hov) && (
           <line
-            x1={ax}
-            y1={ay}
-            x2={cx}
-            y2={cy}
+            x1={ax + ox}
+            y1={ay + oy}
+            x2={cx + ox}
+            y2={cy + oy}
             stroke={sel ? 'var(--sel)' : 'var(--blue)'}
             strokeWidth={half * 2 + 8}
             opacity={sel ? 0.14 : 0.16}
@@ -90,8 +98,8 @@ function BeamGlyph({
         {/* sem o contorno calculado (não deveria acontecer): as duas faces, de eixo a eixo */}
         {!outline && (
           <>
-            <line x1={ax + nx} y1={ay + ny} x2={cx + nx} y2={cy + ny} stroke={edge} strokeWidth={edgeW} />
-            <line x1={ax - nx} y1={ay - ny} x2={cx - nx} y2={cy - ny} stroke={edge} strokeWidth={edgeW} />
+            <line x1={ax + ox + nx} y1={ay + oy + ny} x2={cx + ox + nx} y2={cy + oy + ny} stroke={edge} strokeWidth={edgeW} />
+            <line x1={ax + ox - nx} y1={ay + oy - ny} x2={cx + ox - nx} y2={cy + oy - ny} stroke={edge} strokeWidth={edgeW} />
           </>
         )}
         <line x1={ax} y1={ay} x2={cx} y2={cy} stroke={center} strokeWidth={1} strokeDasharray="4 2" />
@@ -111,8 +119,8 @@ function BeamGlyph({
       const isLast = i + 2 === beam.path.length
       if (op.x <= acc + L || isLast) {
         const t = Math.min(Math.max((op.x - acc) / L, 0), 1)
-        const px = (a.x + (c.x - a.x) * t) * k
-        const py = -(a.y + (c.y - a.y) * t) * k
+        const px = (a.x + (c.x - a.x) * t + (shifted ? axis[i].x - a.x : 0)) * k
+        const py = -(a.y + (c.y - a.y) * t + (shifted ? axis[i].y - a.y : 0)) * k
         const tx = (c.x - a.x) / L
         const ty = -(c.y - a.y) / L
         const hw = (op.width / 2) * k

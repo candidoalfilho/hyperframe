@@ -327,9 +327,10 @@ export function buildFormworkDrawing(
     for (const [x1, y1, x2, y2] of outlines.get(b.id) ?? []) {
       prims.push({ kind: 'line', x1, y1, x2, y2, layer: 'VIGAS' })
     }
+    // eixo da seção: o traçado, ou a paralela a ele na viga alinhada pela face (issue #42)
     prims.push({
       kind: 'polyline',
-      points: path.map((p) => ({ ...p })),
+      points: (b.offset ? offsetPolyline(path, b.offset) : path).map((p) => ({ ...p })),
       layer: 'VIGAS',
       dashed: true,
     })

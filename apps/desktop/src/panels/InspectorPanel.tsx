@@ -33,6 +33,7 @@ import {
   type WallLoad,
 } from '@hyperframe/engine'
 import { selectedRefs, useStore } from '../store'
+import { BeamAlignView } from './BeamAlign'
 import { NumberField } from './NumberField'
 import { cm, fmt, ROMAN } from './format'
 import { IconTrash } from '../components/Icons'
@@ -1275,6 +1276,12 @@ function CurveTool({
 function BeamInspector({ beam }: { beam: Beam }) {
   const updateBeam = useStore((s) => s.updateBeam)
   const deleteElement = useStore((s) => s.deleteElement)
+  const setBeamOffsets = useStore((s) => s.setBeamOffsets)
+  const project = useStore((s) => s.project)
+  const planId = useMemo(
+    () => project.plans.find((pl) => pl.beams.some((b) => b.id === beam.id))?.id ?? '',
+    [project.plans, beam.id],
+  )
 
   const length = useMemo(() => {
     let L = 0
@@ -1318,6 +1325,13 @@ function BeamInspector({ beam }: { beam: Beam }) {
       </div>
 
       <Row label="Comprimento total" value={`${fmt(length, 2)} m`} />
+
+      <BeamAlignView
+        beam={beam}
+        project={project}
+        planId={planId}
+        onOffset={(offset) => setBeamOffsets([{ id: beam.id, offset }])}
+      />
 
       {beam.path.length > 2 && <SegmentSectionsEditor beam={beam} />}
 
