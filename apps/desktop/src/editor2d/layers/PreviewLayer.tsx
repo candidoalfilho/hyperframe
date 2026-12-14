@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { columnFootprint, type ColumnSection, dist, type Vec2 } from '@hyperframe/engine'
 import type { SlabLoadToolKind, Tool } from '../../store'
 import { centerFromAnchor, type ColumnAnchor } from '../../store/align'
-import type { SnapKind } from '../snap'
+import { SNAP_LABEL, type SnapKind } from '../snap'
 import { fmt } from '../format'
 
 export interface CursorSnap {
@@ -197,30 +197,98 @@ export default function PreviewLayer({
   return <g pointerEvents="none">{parts}</g>
 }
 
-/** marcador de snap (tamanhos fixos em px): ▢ interseção/extremidade · ◯ pilar · △ meio · × projeção */
+/**
+ * marcador da referência a objeto (tamanhos fixos em px), com o nome do modo:
+ * ▢ extremidade · △ meio · ◯ centro · ⊗ nó · ✕ interseção · ⊥ perpendicular ·
+ * ⧖ sobre eixo/viga · ⊙ centro geométrico · ┄ extensão · ∥ paralela
+ */
 function SnapMarker({ x, y, kind }: { x: number; y: number; kind: SnapKind }) {
   const c = 'var(--accent)'
-  switch (kind) {
-    case 'intersection':
-    case 'endpoint':
-      return <rect x={x - 5} y={y - 5} width={10} height={10} fill="none" stroke={c} strokeWidth={1.5} />
-    case 'column':
-      return <circle cx={x} cy={y} r={6} fill="none" stroke={c} strokeWidth={1.5} />
-    case 'midpoint':
-      return (
-        <polygon
-          points={`${x},${y - 6} ${x - 6},${y + 5} ${x + 6},${y + 5}`}
-          fill="none"
-          stroke={c}
-          strokeWidth={1.5}
-        />
-      )
-    default: // 'axis' | 'online'
-      return (
-        <g stroke={c} strokeWidth={1.5}>
-          <line x1={x - 5} y1={y - 5} x2={x + 5} y2={y + 5} />
-          <line x1={x - 5} y1={y + 5} x2={x + 5} y2={y - 5} />
-        </g>
-      )
-  }
+  const glyph = (() => {
+    switch (kind) {
+      case 'endpoint':
+        return <rect x={x - 5} y={y - 5} width={10} height={10} fill="none" stroke={c} strokeWidth={1.5} />
+      case 'column':
+        return <circle cx={x} cy={y} r={6} fill="none" stroke={c} strokeWidth={1.5} />
+      case 'node':
+        return (
+          <g stroke={c} strokeWidth={1.5} fill="none">
+            <circle cx={x} cy={y} r={6} />
+            <line x1={x - 4} y1={y - 4} x2={x + 4} y2={y + 4} />
+            <line x1={x - 4} y1={y + 4} x2={x + 4} y2={y - 4} />
+          </g>
+        )
+      case 'gcenter':
+        return (
+          <g stroke={c} strokeWidth={1.5} fill="none">
+            <circle cx={x} cy={y} r={6} />
+            <circle cx={x} cy={y} r={1.5} fill={c} />
+          </g>
+        )
+      case 'midpoint':
+        return (
+          <polygon
+            points={`${x},${y - 6} ${x - 6},${y + 5} ${x + 6},${y + 5}`}
+            fill="none"
+            stroke={c}
+            strokeWidth={1.5}
+          />
+        )
+      case 'intersection':
+        return (
+          <g stroke={c} strokeWidth={1.8}>
+            <line x1={x - 6} y1={y - 6} x2={x + 6} y2={y + 6} />
+            <line x1={x - 6} y1={y + 6} x2={x + 6} y2={y - 6} />
+          </g>
+        )
+      case 'perpendicular':
+        return (
+          <g stroke={c} strokeWidth={1.5} fill="none">
+            <polyline points={`${x - 6},${y - 6} ${x - 6},${y + 6} ${x + 6},${y + 6}`} />
+            <polyline points={`${x - 6},${y} ${x},${y} ${x},${y + 6}`} />
+          </g>
+        )
+      case 'extension':
+        return (
+          <g stroke={c} strokeWidth={1.5}>
+            <line x1={x - 9} y1={y} x2={x + 9} y2={y} strokeDasharray="2 3" />
+            <line x1={x} y1={y - 4} x2={x} y2={y + 4} />
+          </g>
+        )
+      case 'parallel':
+        return (
+          <g stroke={c} strokeWidth={1.5}>
+            <line x1={x - 6} y1={y + 2} x2={x + 2} y2={y - 6} />
+            <line x1={x - 2} y1={y + 6} x2={x + 6} y2={y - 2} />
+          </g>
+        )
+      default: // 'axis' | 'online' — ampulheta (ponto mais próximo sobre a linha)
+        return (
+          <polygon
+            points={`${x - 5},${y - 5} ${x + 5},${y - 5} ${x - 5},${y + 5} ${x + 5},${y + 5}`}
+            fill="none"
+            stroke={c}
+            strokeWidth={1.5}
+            strokeLinejoin="round"
+          />
+        )
+    }
+  })()
+  return (
+    <g data-snap={kind}>
+      {glyph}
+      <text
+        x={x + 11}
+        y={y + 17}
+        fontSize={10}
+        fill={c}
+        stroke="var(--bg-0, #0f1218)"
+        strokeWidth={3}
+        paintOrder="stroke"
+        style={{ fontFamily: 'var(--sans)' }}
+      >
+        {SNAP_LABEL[kind].name}
+      </text>
+    </g>
+  )
 }

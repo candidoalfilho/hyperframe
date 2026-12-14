@@ -133,6 +133,15 @@ export default function App() {
         return
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return
+      // Shift + letra: modificar a seleção (as letras sozinhas já são ferramentas de lançamento)
+      if (e.shiftKey) {
+        const xfTool = ({ KeyM: 'move', KeyC: 'copy', KeyR: 'rotate' } as const)[e.code]
+        if (xfTool) {
+          e.preventDefault()
+          s.setTool(xfTool)
+          return
+        }
+      }
       switch (e.key) {
         case 'v':
         case 'V':

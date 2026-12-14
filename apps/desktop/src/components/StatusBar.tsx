@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useActivePlan, useStore } from '../store'
 import { getUiZoom, PRESENT_ZOOM, setUiZoom } from '../ui/zoom'
+import DraftAids from './DraftAids'
 
 /** modo apresentação: amplia a UI (projetor/meetup) — mesmo zoom do ⌘+/⌘− */
 function PresentToggle() {
@@ -42,6 +43,9 @@ export default function StatusBar() {
     dim: 'cota — clique os pontos (snap prende ao modelo) · Enter/duplo-clique conclui a cadeia · clique a posição da linha · Esc cancela',
     slabload:
       'carga na laje — pontual: clique na posição · linear: início e fim · área: dois cantos do retângulo, ou os vértices + Enter, ou clique na laje inteira · Esc cancela · F8 orto',
+    move: 'mover — ponto-base · destino, ou digite a distância · F8 orto · Esc sai',
+    copy: 'copiar — ponto-base · um clique por cópia, ou digite a distância · Enter encerra',
+    rotate: 'rotacionar — centro · direção, ou digite o ângulo (anti-horário +) · Esc sai',
   }
 
   return (
@@ -66,6 +70,7 @@ export default function StatusBar() {
         {plan?.slabs.length ?? 0} lajes
       </span>
       <span className="faint">kN · m · cm (seções)</span>
+      <DraftAids />
       <PresentToggle />
     </div>
   )

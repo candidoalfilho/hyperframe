@@ -260,3 +260,28 @@ export const IconLogo = (p: P) => (
     <circle cx="6" cy="6" r="2.3" stroke="currentColor" strokeWidth="1.2" />
   </svg>
 )
+
+/** mover: cruz de quatro setas */
+export const IconMove = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 3v18M3 12h18" />
+    <path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
+  </svg>
+)
+
+/** copiar: dois retângulos sobrepostos */
+export const IconCopy = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="8" y="8" width="12" height="12" rx="1.5" />
+    <path d="M16 8V5.5A1.5 1.5 0 0014.5 4h-9A1.5 1.5 0 004 5.5v9A1.5 1.5 0 005.5 16H8" />
+  </svg>
+)
+
+/** rotacionar: arco com seta */
+export const IconRotate = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M20 12a8 8 0 11-2.6-5.9" />
+    <path d="M20 4v4.5h-4.5" />
+  </svg>
+)
+
