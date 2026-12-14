@@ -137,6 +137,12 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   15 cm. Painel em L (6,00 × 2,10 + 2,00 × 4,20): 15 vigotas — 5 de 6,00 m e 10 de 2,00 m.
   Telas: π·φ²/4 ÷ malha confere com a designação em todas (Q-92: 13,85 mm² ÷ 0,15 = 92,4 mm²/m).
   Três painéis lado a lado: o do meio não repete as negativas dos apoios comuns.
+- Cotas temporárias (v0.2.74): pilar 20×40 em (1,50; 2,00) com vizinho em (3,00; 2,10) —
+  entre centros 1,50 m, entre faces 1,10 m (1,50 − 0,20 − 0,20); até o eixo A, 1,50 e 1,30.
+  Viga em y = 2,00 e paralela de 14 cm em y = 3,50 — entre linhas 1,50, entre faces 1,33
+  (1,50 − 0,10 − 0,07). Digitar 1,80 na cota de 1,50 desce a viga 0,30 e a outra fica.
+  Comprimento do vão 4,00 → 4,50 com pilar no fim: o pilar vai a x = 4,50 e o balanço de
+  1,50 m continua com 1,50 (ponta em 6,00).
   200 muros ao acaso: a base sugerida sempre fecha tombamento, deslizamento e tensão, e as
   tensões na base devolvem a resultante vertical. Fatores e sobrecarga mínima da NBR 11682
   conferidos em fontes secundárias (teses e memoriais), não no texto da norma

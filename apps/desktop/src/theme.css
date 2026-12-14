@@ -207,6 +207,29 @@ body {
   flex: 1;
 }
 
+/* nada quebra linha na barra (ela tem a altura de uma); em janela estreita
+   quem cede é a dica da ferramenta, com reticências. `min-width: 0` impede a
+   barra de alargar a janela pelo tamanho do próprio texto */
+.statusbar {
+  min-width: 0;
+}
+
+.statusbar > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+.statusbar > .statusbar-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusbar > .spacer {
+  flex: 1 0 0;
+}
+
 .statusbar-btn {
   border: none;
   background: none;
