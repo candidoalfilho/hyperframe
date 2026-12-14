@@ -157,6 +157,17 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   para φ12,5. No edifício de exemplo, positiva de V1 no pilar de 25 cm: cabem 25 − 3 =
   22 cm, exigidos 10 cm ⇒ reta; negativa da mesma ponta na cobertura: ℓb,nec 26,5 cm >
   22 cm de reto, completada pela perna da dobra.
+- Pilar inclinado (v0.2.76): pilar 20×40 engastado na base e livre no topo, com o topo
+  deslocado 1,00 m em 3,00 m de altura — θ = atan(1/3) = 18,43°, L = √10 = 3,1623 m. Só o
+  peso próprio: W = 25·0,20·0,40·3,1623 = 6,3246 kN; na base, N = −W·cos θ = −6,00 kN,
+  V = W·sen θ = 2,00 kN e M = W·0,50 = 3,1623 kN·m (o motor dá os três); esbeltez pelo
+  comprimento real, 3,1623/(0,40/√12) = 27,39 e 3,1623/(0,20/√12) = 54,77; volume de
+  concreto 0,08·√10 m³. Pórtico em trapézio (dois pilares inclinados para dentro e uma
+  viga com 20 kN/m em 4 m): ΣRz = 80 kN + peso próprio, reações horizontais iguais e
+  opostas, e N do pilar = −(Rz·cos θ + Rx·sen θ). No edifício de exemplo, P1 com a base
+  0,80 m para fora no térreo (2,88 m): θ = 15,52°, L = 2,989 m, Nd = 923 kN ⇒ empuxo na
+  fundação 923·sen θ = 247 kN e no 1º pavimento 908·sen θ = 243 kN, tirante equivalente
+  243/43,48 = 5,59 cm².
 - Estribos por faixas (v0.2.68): âncora à mão, viga 20×50, d = 45 cm, C25 — Vc = 69,25 kN,
   VRd2 = 390,5 kN, (Asw/s)mín = 2,05 cm²/m; Vd = 180 kN ⇒ 6,29 cm²/m ⇒ φ5 daria 6,2 cm e
   φ6,3 daria 9,9 cm (< 10) ⇒ φ8 c/ 15; faixa central com Vd = 57 kN < Vc ⇒ mínima, manda

@@ -5,7 +5,7 @@ macOS + Windows (Tauri) e navegador. Alternativa moderna e aberta aos softwares
 estruturais tradicionais do mercado — **100% open source**, com binários por
 sistema e código-fonte no site.
 
-![status](https://img.shields.io/badge/vers%C3%A3o-0.2.75-orange) ![tests](https://img.shields.io/badge/testes-1269%20passando-brightgreen)
+![status](https://img.shields.io/badge/vers%C3%A3o-0.2.76-orange) ![tests](https://img.shields.io/badge/testes-1304%20passando-brightgreen)
 
 ## O que já faz (v0.2.52)
 
@@ -52,7 +52,7 @@ sistema e código-fonte no site.
   (Branson + fluência, L/250), **fissuração ELS-W** (wk vs tab. 13.4) e **VIBRAÇÃO DE PISO §23.3** (f₁ = 18/√δ imediata QP ≥ 1,2·fcrit por uso — academia 8 Hz, dança 7, escritório 4, demais 3,5 — coluna própria na aba Lajes)
 - **Dimensionamento NBR 6118**: vigas (flexão com **MESA COLABORANTE §14.6.2.2** — seção T automática nos positivos quando há laje colada ao vão, bf = bw + mín(0,5·b2; 0,10·a) por lado com a por continuidade, LN na mesa ou decomposição mesa+alma — economia real de armadura + cisalhamento + **torção §17.5** +
   **armadura de pele** + barras; **VIGA-PAREDE §22.4 detectada sozinha** — l/h < 2/3 troca a flexão por tirante CEB com z próprio, malha de alma e biela do apoio), **consolos §22.5 como ELEMENTO do pilar** (nível/face/geometria/Fd no inspetor, verificação ao vivo, sólido no 3D, CARGA no pórtico — G = Fd/1,4 + momento da excentricidade — e desenho na elevação do pilar; biela-tirante z = 0,8d ou atrito-cisalhamento μ = 1,4, Hd ≥ 0,2·Fd, costura), **pilares a flexo-compressão oblíqua** (integração da
-  seção + pilar-padrão), **PILAR-PAREDE/núcleo rígido §15.9** (maior dimensão > 5× a
+  seção + pilar-padrão), **PILARES INCLINADOS** (topo deslocado em relação à base, por tramo com pilares empilhados: barra do pórtico pelo eixo real, esforços e esbeltez nos eixos da barra, peso próprio e armaduras pelo comprimento real, estribos perpendiculares ao eixo e **empuxo horizontal Hd = |ΔNd|·sen θ em cada nível** com o tirante equivalente — na planta, no corte, na elevação e no 3D), **PILAR-PAREDE/núcleo rígido §15.9** (maior dimensão > 5× a
   espessura ⇒ decomposição automática em lâminas de 3·h com N repartido pela flexão do
   eixo forte, 2ª ordem local na espessura, borda tracionada vira tirante e mínimos
   §18.5 — malha vertical/horizontal por face), **lajes maciças** (Marcus ou **GRELHA DE PAVIMENTO UNIFICADA** — todas as lajes da planta numa malha só com CONTINUIDADE entre vizinhas, vigas como barras flexíveis com EI real e torção fissurada 0,15·GJ, apoios nos pilares; contorno

@@ -10,7 +10,10 @@ import {
   detectFaces,
   placeNewSheetItem,
   placeNewSheetItems,
+  columnPosAtLevel,
+  columnTopPos,
   dimStyleOf,
+  projectAtLevel,
   refreshDimensions,
   nextBeamName,
   nextRetainingWallName,
@@ -68,6 +71,7 @@ import { copyInProject, rotateInProject } from './transform'
 import { DEFAULT_SNAP_MODES, SNAP_KINDS, type SnapKind, type SnapModes } from '../editor2d/snap'
 import type { TempDim, TempDimSettings } from '../editor2d/tempDims'
 import { applyTempDim } from './tempDimEdit'
+import { editAtLevel } from './levelView'
 
 /** elementos efetivamente selecionados (seleção múltipla válida ou a simples) */
 export function selectedRefs(s: { selection: ElementRef | null; multi: ElementRef[] }): ElementRef[] {
@@ -865,7 +869,7 @@ export const useStore = create<HFState>()(
       editTempDim: (ref, dim, value) => {
         const s = get()
         const planId = s.project.levels.find((l) => l.id === s.activeLevelId)?.planId ?? null
-        const next = applyTempDim(s.project, planId, ref, dim, value)
+        const next = editAtLevel(s.project, s.activeLevelId, (view) => applyTempDim(view, planId, ref, dim, value))
         if (typeof next === 'string') return next
         set({ project: next, dirty: true, results: null, analysisStatus: 'idle' })
         return 'ok'
@@ -939,10 +943,27 @@ export const useStore = create<HFState>()(
           s.defaults.columnAnchor ?? 'c',
           point,
         )
-        // evita pilar duplicado no mesmo ponto
-        const exists = p.columns.some(
-          (c) => Math.hypot(c.pos.x - pos.x, c.pos.y - pos.y) < 0.05,
-        )
+        const lvIdx = new Map(p.levels.map((l, i) => [l.id, i]))
+        const last = p.levels.length - 1
+        const near = (a: Vec2) => Math.hypot(a.x - pos.x, a.y - pos.y) < 0.05
+        const span = (c: Column) => [lvIdx.get(c.baseLevelId) ?? 0, lvIdx.get(c.topLevelId) ?? last]
+        // tramos empilhados (issue #37): num nível em que um pilar MORRE, clicar
+        // sobre o topo dele cria o pilar de cima, que nasce ali — é assim que a
+        // inclinação muda de um pavimento para o outro
+        const here = lvIdx.get(s.activeLevelId) ?? 0
+        let baseIdx = 0
+        for (const c of p.columns) {
+          const it = span(c)[1]
+          if (it < last && it <= here && near(columnTopPos(c))) baseIdx = Math.max(baseIdx, it)
+        }
+        // evita pilar duplicado: mesmo ponto na cota de baixo ou de cima do
+        // trecho em comum (pilar vertical: o mesmo ponto em planta, como sempre)
+        const exists = p.columns.some((c) => {
+          const [ib, it] = span(c)
+          const lo = Math.max(ib, baseIdx)
+          if (it <= lo) return false
+          return near(columnPosAtLevel(c, p.levels, p.levels[lo].id)) || near(columnTopPos(c))
+        })
         if (exists) return
         const col: Column = {
           id: uid('col'),
@@ -950,8 +971,8 @@ export const useStore = create<HFState>()(
           pos,
           section: { ...s.defaults.columnSection },
           rotationDeg: s.defaults.columnRotation,
-          baseLevelId: p.levels[0].id,
-          topLevelId: p.levels[p.levels.length - 1].id,
+          baseLevelId: p.levels[baseIdx].id,
+          topLevelId: p.levels[last].id,
         }
         set({
           project: { ...p, columns: [...p.columns, col] },
@@ -973,24 +994,25 @@ export const useStore = create<HFState>()(
         })),
       moveColumn: (id, pos) => {
         const s = get()
-        const col = s.project.columns.find((c) => c.id === id)
-        if (!col) return 'ok'
+        // pilar inclinado (issue #37): `pos` é onde ele está NA PLANTA do nível
+        // ativo; a base anda a mesma diferença (o eixo inteiro translada)
+        const shown = projectAtLevel(s.project, s.activeLevelId).columns
+        const base = s.project.columns.find((c) => c.id === id)
+        const col = shown.find((c) => c.id === id)
+        if (!col || !base) return 'ok'
         const dx = pos.x - col.pos.x
         const dy = pos.y - col.pos.y
         if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) return 'ok'
-        if (
-          s.project.columns.some(
-            (c) => c.id !== id && Math.hypot(c.pos.x - pos.x, c.pos.y - pos.y) < 0.05,
-          )
-        )
+        if (shown.some((c) => c.id !== id && Math.hypot(c.pos.x - pos.x, c.pos.y - pos.y) < 0.05))
           return 'duplicate'
+        const basePos = col === base ? pos : { x: base.pos.x + dx, y: base.pos.y + dy }
         // vértices coincidentes com a posição ANTIGA acompanham o pilar
         const near = (p: Vec2) => Math.hypot(p.x - col.pos.x, p.y - col.pos.y) < 0.02
         const mv = (p: Vec2) => (near(p) ? { x: p.x + dx, y: p.y + dy } : p)
         set({
           project: {
             ...s.project,
-            columns: s.project.columns.map((c) => (c.id === id ? { ...c, pos } : c)),
+            columns: s.project.columns.map((c) => (c.id === id ? { ...c, pos: basePos } : c)),
             plans: s.project.plans.map((pl) => ({
               ...pl,
               beams: pl.beams.map((b) => ({ ...b, path: b.path.map(mv) })),
@@ -1069,7 +1091,7 @@ export const useStore = create<HFState>()(
           }
         }),
       moveElements: (refs, delta) => {
-        const next = moveInProject(get().project, refs, delta)
+        const next = editAtLevel(get().project, get().activeLevelId, (view) => moveInProject(view, refs, delta))
         if (next === 'duplicate') return 'duplicate'
         if (next === get().project) return 'ok'
         // só cotas (anotação) ou muros de arrimo (isolados): a análise continua valendo
@@ -1079,7 +1101,7 @@ export const useStore = create<HFState>()(
         return 'ok'
       },
       copyElements: (refs, deltas) => {
-        const r = copyInProject(get().project, refs, deltas)
+        const r = editAtLevel(get().project, get().activeLevelId, (view) => copyInProject(view, refs, deltas))
         if (r === 'duplicate' || r === 'none') return r
         // cópia só de cotas ou de muros de arrimo: a análise continua valendo
         if (refs.every((x) => x.kind === 'dimension' || x.kind === 'retainingWall'))
@@ -1088,7 +1110,7 @@ export const useStore = create<HFState>()(
         return { created: r.created.length }
       },
       rotateElements: (refs, center, deg) => {
-        const r = rotateInProject(get().project, refs, center, deg)
+        const r = editAtLevel(get().project, get().activeLevelId, (view) => rotateInProject(view, refs, center, deg))
         if (r === 'duplicate' || r === 'none') return r
         if (refs.every((x) => x.kind === 'dimension' || x.kind === 'retainingWall'))
           set({ project: r.project, dirty: true })
@@ -1099,14 +1121,15 @@ export const useStore = create<HFState>()(
         const s = get()
         const refs = selectedRefs(s)
         if (refs.length < 2 || !s.selection) return 'none'
-        const r = alignInProject(s.project, refs, s.selection, mode)
+        const sel = s.selection
+        const r = editAtLevel(s.project, s.activeLevelId, (view) => alignInProject(view, refs, sel, mode))
         if (r === 'duplicate' || r === 'none') return r
         set({ project: r.project, dirty: true, results: null, analysisStatus: 'idle' })
         return 'ok'
       },
       distributeSelection: (axis) => {
         const s = get()
-        const r = distributeInProject(s.project, selectedRefs(s), axis)
+        const r = editAtLevel(s.project, s.activeLevelId, (view) => distributeInProject(view, selectedRefs(s), axis))
         if (r === 'duplicate' || r === 'none') return r
         set({ project: r.project, dirty: true, results: null, analysisStatus: 'idle' })
         return 'ok'

@@ -759,6 +759,7 @@ function BeamOpeningsSection({ items }: { items: AnalysisResults['beamOpenings']
 
 function PilaresTab({ results }: { results: AnalysisResults }) {
   const items = useMemo(() => byName(results.columnDesign), [results])
+  const inclined = items.filter((c) => c.inclination)
 
   if (items.length === 0) return <Empty text="Nenhum pilar dimensionado." />
 
@@ -802,6 +803,15 @@ function PilaresTab({ results }: { results: AnalysisResults }) {
                       PAREDE
                     </span>
                   )}
+                  {c.inclination && (
+                    <span
+                      className="faint"
+                      style={{ marginLeft: 6, fontSize: 10 }}
+                      title={`Pilar inclinado ${fmt(c.inclination.angleDeg, 1)}° com a vertical · comprimento real ${fmt(c.inclination.length, 2)} m`}
+                    >
+                      INCLINADO {fmt(c.inclination.angleDeg, 0)}°
+                    </span>
+                  )}
                 </td>
                 <td>{fmt(c.nd, 0)}</td>
                 <td>
@@ -839,6 +849,58 @@ function PilaresTab({ results }: { results: AnalysisResults }) {
         curvatura aproximada (§15.8.3.3.2). Passe o mouse sobre a linha para ver as observações e
         a combinação governante.
       </Footnote>
+      {inclined.length > 0 && (
+        <div data-testid="column-thrusts" style={{ marginTop: 14 }}>
+          <div style={{ fontWeight: 600, marginBottom: 4 }}>Pilares inclinados — empuxo horizontal nos níveis</div>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Pilar</th>
+                <th title="Ângulo do eixo com a vertical">θ</th>
+                <th>Comprimento real (m)</th>
+                <th>Nível</th>
+                <th title="Variação da força normal de cálculo no nível">ΔNd (kN)</th>
+                <th title="Hd = |ΔNd|·sen θ">Hd (kN)</th>
+                <th>Quem equilibra</th>
+                <th title="As = Hd/fyd — armadura que resistiria a Hd sozinha, em tração simples">
+                  As tirante (cm²)
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {inclined.flatMap((c) =>
+                c.inclination!.thrusts.map((t, i) => (
+                  <tr key={`${c.columnId}-${t.levelIndex}`} title={`combinação: ${t.combo}`}>
+                    <td style={{ fontWeight: 600 }}>{i === 0 ? c.name : ''}</td>
+                    <td>{i === 0 ? `${fmt(c.inclination!.angleDeg, 1)}°` : ''}</td>
+                    <td>{i === 0 ? fmt(c.inclination!.length, 2) : ''}</td>
+                    <td>
+                      {t.levelName}
+                      {t.where === 'base' ? ' (base)' : t.where === 'topo' ? ' (topo)' : ''}
+                    </td>
+                    <td>{fmt(t.dNd, 0)}</td>
+                    <td style={{ fontWeight: 700 }}>{fmt(t.hd, 1)}</td>
+                    <td>
+                      {t.where === 'base' ? 'fundação' : 'pavimento (laje e vigas)'}
+                      {t.sense === 1
+                        ? ' — o pilar empurra p/ o lado do topo'
+                        : ' — o pilar empurra p/ o lado oposto ao topo'}
+                    </td>
+                    <td>{fmt(cm2(t.asTie), 2)}</td>
+                  </tr>
+                )),
+              )}
+            </tbody>
+          </table>
+          <Footnote>
+            O pilar inclinado entra no pórtico como barra pelo eixo real. Onde a força normal muda (o
+            pavimento descarrega nele) ou termina, a componente horizontal Hd = |ΔNd|·sen θ tem de
+            ser equilibrada pelo pavimento — laje e vigas, como tirante ou escora — ou pela fundação.
+            A análise já a distribui pelo diafragma; confira a ligação. A força horizontal na base
+            não entra no dimensionamento da sapata ou do bloco.
+          </Footnote>
+        </div>
+      )}
     </>
   )
 }

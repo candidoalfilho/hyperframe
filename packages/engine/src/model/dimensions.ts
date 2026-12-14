@@ -1,3 +1,4 @@
+import { projectAtPlan } from './columnAxis'
 import { columnHalfExtents } from './columnSection'
 import type {
   DimColumnAnchor,
@@ -170,12 +171,14 @@ export function refreshDimensions(project: Project): Project {
   let changed = false
   const plans = project.plans.map((pl) => {
     if (!pl.dimensions || pl.dimensions.length === 0) return pl
+    // pilar inclinado (issue #37): a cota presa a ele segue a posição na planta
+    const view = projectAtPlan(project, pl.id)
     let planChanged = false
     const dimensions = pl.dimensions.map((d) => {
       let dimChanged = false
       const points = d.points.map((pt) => {
         if (!pt.ref) return pt
-        const q = resolveDimRef(project, pl, pt.ref, pt.p)
+        const q = resolveDimRef(view, pl, pt.ref, pt.p)
         if (!q || (Math.abs(q.x - pt.p.x) < 1e-9 && Math.abs(q.y - pt.p.y) < 1e-9)) return pt
         dimChanged = true
         return { ...pt, p: q }

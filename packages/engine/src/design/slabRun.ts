@@ -1,3 +1,4 @@
+import { columnPosAtLevel } from '../model/columnAxis'
 import type { FloorPlan, Project, Slab, Vec2 } from '../model/types'
 import type { SlabConcentratedCheck, SlabDesignResultItem, SlabGridDesign } from '../analysis/types'
 import { dist, pointInPolygon, projectOnSegment, TOL } from '../geometry/geometry'
@@ -311,7 +312,7 @@ function tryFloorGrid(
       const it = levelIdxById.get(col.topLevelId) ?? levels.length - 1
       return levelIndex >= ib && levelIndex <= it
     })
-    .map((col) => ({ id: col.id, pos: col.pos }))
+    .map((col) => ({ id: col.id, pos: columnPosAtLevel(col, project.levels, levels[levelIndex].id) }))
   try {
     return analyzeFloorGrid({
       slabs: macicas.map((sl) => {
@@ -818,7 +819,11 @@ function designSlabByGrid(
     })
     .map((col) => {
       const info = columnSectionInfo(col.section)
-      return { id: col.id, pos: col.pos, half: Math.hypot(info.bu, info.bv) / 2 }
+      return {
+        id: col.id,
+        pos: columnPosAtLevel(col, project.levels, levels[levelIndex].id),
+        half: Math.hypot(info.bu, info.bv) / 2,
+      }
     })
   const interior = classifySlabColumns(
     candidates,
@@ -959,7 +964,11 @@ function designSlabByGrid(
     const info = columnSectionInfo(col.section)
     const rho = Math.min(Math.max(fXSup.as, fYSup.as) / d, 0.02)
     // furo a menos de 8d do pilar desconta o trecho entre tangentes (§19.5.1)
-    const openingFraction = openingPerimeterReduction(col.pos, holes, d)
+    const openingFraction = openingPerimeterReduction(
+      columnPosAtLevel(col, project.levels, levels[levelIndex].id),
+      holes,
+      d,
+    )
     // posição (§19.5.2): borda/canto orientam c1 PERPENDICULAR à borda livre
     const cls = classById.get(colId)
     const position = cls?.position ?? 'internal'

@@ -1,4 +1,5 @@
-import type { FloorPlan, Project, SectionRect, Slab, Vec2 } from '../model/types'
+import type { Column, FloorPlan, Project, SectionRect, Slab, Vec2 } from '../model/types'
+import { columnElevations, columnFrame, columnIsInclined, columnPosAtElevation } from '../model/columnAxis'
 import { columnSectionInfo, columnWorldDirs } from '../model/columnSection'
 import { slabSelfWeight } from './slabWeight'
 import { analyzeSlabGrid, slabGridCacheKey, type SlabGridOutput } from './grid'
@@ -121,8 +122,36 @@ export function buildAnalysisModel(project: Project): {
     return id
   }
 
+  // PILAR INCLINADO (issue #37): o eixo é uma reta da base ao topo, então a
+  // posição em planta muda de nível para nível. Pilar vertical: sempre `pos`.
+  const colPosAt = (c: Column, li: number): Vec2 => {
+    if (!columnIsInclined(c)) return c.pos
+    const { zBase, zTop } = columnElevations(c, levels)
+    return columnPosAtElevation(c, zBase, zTop, levels[li].elevation)
+  }
+  const colSpan = (c: Column): [number, number] => [
+    levelIndexById.get(c.baseLevelId) ?? 0,
+    levelIndexById.get(c.topLevelId) ?? levels.length - 1,
+  ]
+
   // -------------------------------------------------- vigas → pedaços
-  const colPoints = project.columns.map((c) => c.pos)
+  // pontos de pilar que cortam as vigas de um nível: os verticais contam em
+  // todos (como sempre); o inclinado, só nos níveis que ele atravessa e na
+  // posição em que cruza cada um
+  const verticalPoints = project.columns.filter((c) => !columnIsInclined(c)).map((c) => c.pos)
+  const inclinedCols = project.columns.filter(columnIsInclined)
+  const colPointsAt = (li: number): Vec2[] =>
+    inclinedCols.length === 0
+      ? verticalPoints
+      : [
+          ...verticalPoints,
+          ...inclinedCols
+            .filter((c) => {
+              const [ib, it] = colSpan(c)
+              return li >= ib && li <= it
+            })
+            .map((c) => colPosAt(c, li)),
+        ]
   // REGIÃO NODAL do pilar: ponto de viga dentro da projeção da seção (+2 cm)
   // pertence ao nó do pilar. A viga que chega na face — ou cruza o pilar fora
   // do centro — fica ligada a ele, e o trecho contido na seção não vira vão
@@ -136,7 +165,7 @@ export function buildAnalysisModel(project: Project): {
         const it = levelIndexById.get(c.topLevelId) ?? levels.length - 1
         return li >= ib && li <= it
       })
-      .map((c) => ({ pos: c.pos, name: c.name, he: columnHalfExtents(c) }))
+      .map((c) => ({ pos: colPosAt(c, li), name: c.name, he: columnHalfExtents(c) }))
   let nCaptured = 0
   let nStubs = 0
   let nRigidZones = 0
@@ -206,6 +235,7 @@ export function buildAnalysisModel(project: Project): {
     }
 
     const footprints = footprintsAt(li)
+    const colPoints = colPointsAt(li)
     const captureOf = (p: Vec2) => {
       let best: (typeof footprints)[number] | null = null
       let bestD = Infinity
@@ -539,18 +569,40 @@ export function buildAnalysisModel(project: Project): {
       const onBeam = (piecesByLevel.get(iBase) ?? []).some(
         (pc) => dist(pc.a, col.pos) <= TOL * 2 || dist(pc.b, col.pos) <= TOL * 2,
       )
-      warnings.push(
-        onBeam
-          ? `Pilar ${col.name} nasce em viga no nível ${levels[iBase].name} (transferência) — verifique a flecha e a viga de apoio.`
-          : `Pilar ${col.name} nasce no nível ${levels[iBase].name} SEM apoio (nem fundação, nem viga) — modelo instável.`,
-      )
+      // nasce sobre outro pilar? (tramos empilhados — é assim que se muda a
+      // inclinação de um pavimento para o outro, issue #37)
+      const onColumn = project.columns.some((o) => {
+        if (o.id === col.id) return false
+        const [ob, ot] = colSpan(o)
+        return iBase > ob && iBase <= ot && dist(colPosAt(o, iBase), col.pos) <= TOL * 2
+      })
+      if (!onColumn)
+        warnings.push(
+          onBeam
+            ? `Pilar ${col.name} nasce em viga no nível ${levels[iBase].name} (transferência) — verifique a flecha e a viga de apoio.`
+            : `Pilar ${col.name} nasce no nível ${levels[iBase].name} SEM apoio (nem fundação, nem viga) — modelo instável.`,
+        )
     }
     const secInfo = columnSectionInfo(col.section)
     const dirs = columnWorldDirs(col.rotationDeg)
     // eixos locais: x p/ cima; y local = direção da dimensão h da seção
-    const xL: Vec3 = [0, 0, 1]
-    const yL: Vec3 = [dirs.vDir.x, dirs.vDir.y, 0]
-    const zL: Vec3 = [dirs.uDir.x, dirs.uDir.y, 0]
+    let xL: Vec3 = [0, 0, 1]
+    let yL: Vec3 = [dirs.vDir.x, dirs.vDir.y, 0]
+    let zL: Vec3 = [dirs.uDir.x, dirs.uDir.y, 0]
+    // arranque abaixo da base: sempre vertical
+    const xV = xL
+    const yV = yL
+    const zV = zL
+    if (columnIsInclined(col)) {
+      // PILAR INCLINADO: x local ao longo do eixo real (da base ao topo); y
+      // local = a direção de h projetada no plano da seção (perpendicular ao
+      // eixo), z = x × y. A seção continua perpendicular ao eixo da barra, e
+      // N, My e Mz saem do pórtico já nos eixos em que o pilar é dimensionado.
+      const f = columnFrame(col, levels)
+      xL = f.x
+      yL = f.y
+      zL = f.z
+    }
     const props: AMember['props'] = {
       A: secInfo.A,
       Iy: secInfo.Iu,
@@ -565,15 +617,15 @@ export function buildAnalysisModel(project: Project): {
         baseNode,
         { kind: 'column', sourceId: col.id, sourceName: col.name, spanIndex: -1 },
         { bw: secInfo.bu, h: secInfo.bv },
-        xL,
-        yL,
-        zL,
+        xV,
+        yV,
+        zV,
         props,
       )
     }
     for (let i = iBase; i < iTop; i++) {
-      const ni = getNode(i, col.pos)
-      const nj = getNode(i + 1, col.pos)
+      const ni = getNode(i, colPosAt(col, i))
+      const nj = getNode(i + 1, colPosAt(col, i + 1))
       addMember(
         ni,
         nj,
@@ -736,8 +788,8 @@ export function buildAnalysisModel(project: Project): {
         (n) =>
           n.levelIndex === li &&
           n.kind === 'structural' &&
-          Math.abs(n.x - col.pos.x) < 0.05 &&
-          Math.abs(n.y - col.pos.y) < 0.05,
+          Math.abs(n.x - colPosAt(col, li).x) < 0.05 &&
+          Math.abs(n.y - colPosAt(col, li).y) < 0.05,
       )
       if (!nd) continue
       const fk = cb.fd / 1.4
@@ -766,7 +818,12 @@ export function buildAnalysisModel(project: Project): {
       const A = m.props?.A ?? m.section.bw * m.section.h
       const w = A * γ
       if (m.ref.kind === 'column') {
-        memberLoads.G[m.id].wx -= w // x local aponta p/ cima
+        // gravidade decomposta nos eixos locais: no pilar vertical é só wx
+        // (x local aponta p/ cima); no inclinado aparecem as transversais,
+        // e o peso entra pelo comprimento REAL da barra
+        memberLoads.G[m.id].wx -= w * m.xLocal[2]
+        if (m.yLocal[2] !== 0) memberLoads.G[m.id].wy -= w * m.yLocal[2]
+        if (m.zLocal[2] !== 0) memberLoads.G[m.id].wz -= w * m.zLocal[2]
         transfers.members[m.id].self += w * m.length
         levelG[nodes[m.nj].levelIndex] += w * m.length
       } else {
@@ -1104,7 +1161,7 @@ export function buildAnalysisModel(project: Project): {
           })
           .map((col) => {
             const info = columnSectionInfo(col.section)
-            return { id: col.id, pos: col.pos, half: Math.hypot(info.bu, info.bv) / 2 }
+            return { id: col.id, pos: colPosAt(col, li), half: Math.hypot(info.bu, info.bv) / 2 }
           })
         return classifySlabColumns(candidates, poly, (e) => supportedSet.has(e), onBeamFn)
       }
@@ -1138,7 +1195,7 @@ export function buildAnalysisModel(project: Project): {
             if (r.columnId) {
               const col = project.columns.find((c) => c.id === r.columnId)
               if (!col) continue
-              const node = getNode(li, col.pos)
+              const node = getNode(li, colPosAt(col, li))
               nodalLoads.G.push({ node, dof: 2, value: -r.g })
               nodalLoads.Q.push({ node, dof: 2, value: -r.q })
               noteColumn(col.id, node, r.g, r.q)
@@ -1229,7 +1286,7 @@ export function buildAnalysisModel(project: Project): {
               const col = project.columns.find((c) => c.id === colId)
               if (!col) continue
               const frac = fUnit / Math.max(grid.result.totalReaction, 1e-9)
-              const node = getNode(li, col.pos)
+              const node = getNode(li, colPosAt(col, li))
               nodalLoads.G.push({ node, dof: 2, value: -frac * totalG })
               nodalLoads.Q.push({ node, dof: 2, value: -frac * totalQ })
               noteColumn(col.id, node, frac * totalG, frac * totalQ)
@@ -1302,6 +1359,7 @@ export function buildAnalysisModel(project: Project): {
   if (project.settings.wind.enabled) {
     const pts: Vec2[] = [
       ...project.columns.map((c) => c.pos),
+      ...inclinedCols.map((c) => ({ x: c.pos.x + c.topOffset!.x, y: c.pos.y + c.topOffset!.y })),
       ...[...piecesByLevel.values()].flat().flatMap((p) => [p.a, p.b]),
     ]
     if (pts.length >= 2) {

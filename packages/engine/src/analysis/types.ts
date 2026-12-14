@@ -453,6 +453,41 @@ export interface BarEndAnchorage {
 }
 
 /** dimensionamento completo do pilar (flexo-compressão oblíqua) */
+/**
+ * Pilar inclinado (issue #37). A força normal corre pelo eixo inclinado; onde
+ * ela muda (um pavimento descarrega no pilar) ou termina (base e topo), a
+ * componente horizontal ΔN·sen θ tem de ser equilibrada pelo pavimento ou
+ * pela fundação.
+ */
+export interface ColumnInclination {
+  /** ângulo do eixo com a vertical, graus */
+  angleDeg: number
+  /** afastamento do topo em planta, m, e a direção dele (graus a partir de +X) */
+  run: number
+  dirDeg: number
+  /** comprimento real do eixo, m */
+  length: number
+  thrusts: ColumnThrust[]
+}
+
+export interface ColumnThrust {
+  levelIndex: number
+  levelName: string
+  where: 'base' | 'pavimento' | 'topo'
+  /** variação da força normal de cálculo no nível (compressão +), kN */
+  dNd: number
+  /** empuxo horizontal de cálculo = |ΔNd|·sen θ, kN */
+  hd: number
+  /**
+   * sentido da força que o pilar aplica no pavimento: 1 = no sentido do
+   * afastamento do topo (dirDeg), −1 = contrário
+   */
+  sense: 1 | -1
+  /** armadura de tirante que resiste a Hd sozinha: Hd/fyd, m² */
+  asTie: number
+  combo: string
+}
+
 export interface ColumnDesignResult {
   columnId: string
   name: string
@@ -484,6 +519,8 @@ export interface ColumnDesignResult {
   governing: string
   status: 'ok' | 'atencao' | 'falha'
   notes: string[]
+  /** pilar inclinado (issue #37): geometria do eixo e empuxos nos níveis */
+  inclination?: ColumnInclination
   /**
    * dados p/ reverificar OUTRO arranjo de barras (editor de armaduras): seção,
    * solicitações governantes (já com 2ª ordem local e mínimos) e As mínima
@@ -1048,8 +1085,16 @@ export interface ColumnDetailInfo {
   jointSpacing?: number
   /** armadura vinda do editor (ajuste manual) */
   manual?: boolean
-  /** alturas dos tramos, m */
+  /** alturas dos tramos (diferença de cotas), m */
   storyHeights: number[]
+  /**
+   * pilar inclinado (issue #37): comprimento REAL de cada tramo ao longo do
+   * eixo, m — é o que vale para barras, estribos e quadro de ferros.
+   * Ausente = pilar vertical (igual a `storyHeights`).
+   */
+  storyLengths?: number[]
+  /** pilar inclinado: ângulo do eixo com a vertical, graus */
+  inclinationDeg?: number
   /** traspasse por tramo, m */
   lapLength: number
 }

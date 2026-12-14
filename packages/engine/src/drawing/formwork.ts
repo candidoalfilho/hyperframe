@@ -9,6 +9,7 @@
  * gerador DXF.
  */
 
+import { columnAxisInfo, columnIsInclined, columnTopPos, projectAtPlan } from '../model/columnAxis'
 import { beamPlanOutlines, offsetPolyline } from '../geometry/beamOutline'
 import type { DimCategory, Project, Vec2 } from '../model/types'
 import type { Drawing, DrawingPrimitive } from './types'
@@ -122,7 +123,7 @@ const AXIS_EXT = 1.5
 const BUBBLE_R = 0.25
 
 export function buildFormworkDrawing(
-  project: Project,
+  source: Project,
   planId: string,
   opts: {
     /**
@@ -134,6 +135,8 @@ export function buildFormworkDrawing(
     axisDims?: boolean
   } = {},
 ): Drawing {
+  // pilar inclinado (issue #37): na planta ele aparece onde cruza o nível
+  const project = projectAtPlan(source, planId)
   const plan = project.plans.find((p) => p.id === planId)
   if (!plan) throw new Error(`Planta de forma não encontrada: ${planId}`)
 
@@ -414,6 +417,9 @@ export function buildFormworkDrawing(
   }
 
   // ---- pilares por último (aspecto preenchido sobre as vigas) ----
+  // rótulos: pilares no mesmo ponto (tramos empilhados, issue #37) dividem o
+  // canto — mesmo texto junta os nomes, textos diferentes vão em linhas
+  const labels = new Map<string, { x: number; y: number; lines: { names: string[]; rest: string }[] }>()
   for (const c of project.columns) {
     const info = columnSectionInfo(c.section)
     if (info.kind === 'circle') {
@@ -433,14 +439,35 @@ export function buildFormworkDrawing(
         layer: 'PILARES',
       })
     }
+    // pilar inclinado: projeção do eixo, da base ao topo, e o ângulo no rótulo
+    const base = source.columns.find((o) => o.id === c.id) ?? c
+    let rest = info.label
+    if (columnIsInclined(base)) {
+      const top = columnTopPos(base)
+      prims.push({ kind: 'line', x1: base.pos.x, y1: base.pos.y, x2: top.x, y2: top.y, layer: 'PILARES', dashed: true })
+      const ang = columnAxisInfo(base, source.levels).angleDeg
+      rest += ` (inclinado ${ang.toFixed(1).replace('.', ',')}°)`
+    }
     const { dx, dy } = columnHalfExtents(c)
-    prims.push({
-      kind: 'text',
-      x: c.pos.x + dx + 0.06,
-      y: c.pos.y + dy + 0.06,
-      text: `${c.name} ${info.label}`,
-      height: 0.15,
-      layer: 'TEXTOS',
+    const x = c.pos.x + dx + 0.06
+    const y = c.pos.y + dy + 0.06
+    const key = `${Math.round(c.pos.x * 100)}:${Math.round(c.pos.y * 100)}`
+    const at = labels.get(key) ?? { x, y, lines: [] }
+    const same = at.lines.find((l) => l.rest === rest)
+    if (same) same.names.push(c.name)
+    else at.lines.push({ names: [c.name], rest })
+    labels.set(key, at)
+  }
+  for (const at of labels.values()) {
+    at.lines.forEach((l, i) => {
+      prims.push({
+        kind: 'text',
+        x: at.x,
+        y: at.y + i * 0.22,
+        text: `${l.names.join('/')} ${l.rest}`,
+        height: 0.15,
+        layer: 'TEXTOS',
+      })
     })
   }
 

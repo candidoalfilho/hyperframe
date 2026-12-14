@@ -4,6 +4,7 @@
  * apoia, um pilar que nasce nela — com o nome e a largura na direção da viga.
  */
 
+import { projectAtLevel } from '../model/columnAxis'
 import type { AnalysisResults } from '../analysis/types'
 import { beamSpanStations, frameAt, pathGeom } from '../design/rebar3d'
 import { columnHalfExtents } from '../model/columnSection'
@@ -70,6 +71,8 @@ export function beamSupportMarks(
   const here = byElev.find((x) => x.l.planId === plan.id)
   if (!here) return undefined
   const kHere = rank.get(here.l.id) ?? 0
+  // pilar inclinado (issue #37): a posição em que ele cruza este nível
+  const atLevel = projectAtLevel(project, here.l.id)
   // pilar com apoio no próprio nível (nasce na fundação, não na viga)
   const founded = (pos: Vec2): boolean =>
     results.model.nodes.some(
@@ -81,7 +84,7 @@ export function beamSupportMarks(
     const p = { x: f.x, y: f.y }
     // ---- pilar cuja seção contém o ponto (o mais próximo, se houver mais de um)
     let best: { mark: BeamSupportMark; d: number } | null = null
-    for (const col of project.columns) {
+    for (const col of atLevel.columns) {
       const kBase = rank.get(col.baseLevelId) ?? 0
       const kTop = rank.get(col.topLevelId) ?? byElev.length - 1
       if (kHere < kBase || kHere > kTop) continue

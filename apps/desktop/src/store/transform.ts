@@ -158,6 +158,16 @@ export function rotateInProject(p: Project, refs: GeoRef[], center: Vec2, deg: n
           ? {
               ...c,
               pos: f(c.pos),
+              // pilar inclinado: o afastamento do topo gira junto (issue #37)
+              ...(c.topOffset
+                ? {
+                    topOffset: (() => {
+                      const a = f(c.pos)
+                      const b = f({ x: c.pos.x + c.topOffset.x, y: c.pos.y + c.topOffset.y })
+                      return { x: b.x - a.x, y: b.y - a.y }
+                    })(),
+                  }
+                : {}),
               rotationDeg: (((c.rotationDeg + quarter * 90) % 360) as 0 | 90 | 180 | 270),
             }
           : c,

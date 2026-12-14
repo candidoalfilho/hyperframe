@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import {
+  columnAxisInfo,
+  columnPosAtLevel,
   CONCRETE_CLASSES,
   FINISH_LOAD_PRESETS,
   LIVE_LOAD_PRESETS,
@@ -552,6 +554,7 @@ function ColumnInspector({ col, project }: { col: Column; project: Project }) {
   const updateColumn = useStore((s) => s.updateColumn)
   const setGeom = useColumnGeomUpdate()
   const deleteElement = useStore((s) => s.deleteElement)
+  const activeLevelId = useStore((s) => s.activeLevelId)
 
   const shape = col.section.shape === 'circle' ? 'circle' : col.section.shape === 'L' ? 'L' : 'rect'
   const setShape = (next: string) => {
@@ -572,6 +575,12 @@ function ColumnInspector({ col, project }: { col: Column; project: Project }) {
 
   const levels = project.levels
   const isTransfer = col.baseLevelId !== levels[0]?.id
+  // pilar inclinado (issue #37)
+  const axis = columnAxisInfo(col, levels)
+  const inclined = axis.inclined
+  const here = columnPosAtLevel(col, levels, activeLevelId)
+  const setTopOffset = (o: { x: number; y: number }) =>
+    updateColumn(col.id, { topOffset: Math.abs(o.x) < 1e-6 && Math.abs(o.y) < 1e-6 ? undefined : o })
 
   return (
     <>
@@ -589,7 +598,7 @@ function ColumnInspector({ col, project }: { col: Column; project: Project }) {
       </div>
 
       <div className="field">
-        <label className="label">Posição x · y (m)</label>
+        <label className="label">{inclined ? 'Posição da base x · y (m)' : 'Posição x · y (m)'}</label>
         <div className="field-row">
           <NumberField
             value={col.pos.x}
@@ -674,6 +683,38 @@ function ColumnInspector({ col, project }: { col: Column; project: Project }) {
             ))}
           </select>
         </div>
+      </div>
+
+      <div className="field" data-testid="column-incline">
+        <label className="label" title="Pilar inclinado: quanto o topo sai da vertical da base, em planta. Zero nos dois = vertical.">
+          Topo deslocado Δx · Δy (m)
+        </label>
+        <div className="field-row">
+          <NumberField
+            value={col.topOffset?.x ?? 0}
+            digits={2}
+            trim={false}
+            title="Deslocamento do topo em x"
+            onCommit={(v) => setTopOffset({ x: v, y: col.topOffset?.y ?? 0 })}
+          />
+          <NumberField
+            value={col.topOffset?.y ?? 0}
+            digits={2}
+            trim={false}
+            title="Deslocamento do topo em y"
+            onCommit={(v) => setTopOffset({ x: col.topOffset?.x ?? 0, y: v })}
+          />
+        </div>
+        {inclined && (
+          <div className="faint" data-testid="column-incline-info" style={{ fontSize: 11, marginTop: 4, lineHeight: 1.5 }}>
+            Inclinado {fmt(axis.angleDeg, 1)}° com a vertical · comprimento real {fmt(axis.length, 2)} m
+            <br />
+            Neste nível em ({fmt(here.x, 2)}; {fmt(here.y, 2)}) · topo em ({fmt(col.pos.x + col.topOffset!.x, 2)};{' '}
+            {fmt(col.pos.y + col.topOffset!.y, 2)})
+            <br />
+            Para mudar a inclinação num pavimento, use dois pilares: o de cima nasce onde o de baixo morre.
+          </div>
+        )}
       </div>
 
       <div className="faint" style={{ fontSize: 11, marginTop: 10 }}>

@@ -37,7 +37,11 @@ export function computeBounds(project: Project): SceneBounds {
     if (p.y < minY) minY = p.y
     if (p.y > maxY) maxY = p.y
   }
-  for (const c of project.columns) add(c.pos)
+  for (const c of project.columns) {
+    add(c.pos)
+    // pilar inclinado: o topo também entra no enquadramento
+    if (c.topOffset) add({ x: c.pos.x + c.topOffset.x, y: c.pos.y + c.topOffset.y })
+  }
   for (const level of project.levels) {
     if (!level.planId) continue
     const plan = project.plans.find((pl) => pl.id === level.planId)

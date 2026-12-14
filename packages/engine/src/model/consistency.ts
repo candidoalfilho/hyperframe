@@ -1,3 +1,4 @@
+import { columnAxisInfo, columnElevations, columnIsInclined, columnPosAtElevation } from './columnAxis'
 import type { ElementRef, Project } from '../model/types'
 import { dist, pointInPolygon, polygonArea, projectOnSegment, TOL } from '../geometry/geometry'
 import { columnSectionInfo } from './columnSection'
@@ -105,12 +106,56 @@ export function checkConsistency(project: Project): ConsistencyIssue[] {
     for (let j = i + 1; j < project.columns.length; j++) {
       const a = project.columns[i]
       const b = project.columns[j]
-      if (dist(a.pos, b.pos) < 0.05) {
+      // sobrepostos = ocupam o mesmo lugar num tramo em comum. Um pilar que
+      // nasce onde o outro morre (tramos empilhados) não é sobreposição — é
+      // assim que a seção ou a inclinação muda de um pavimento para o outro.
+      const ra = columnElevations(a, project.levels)
+      const rb = columnElevations(b, project.levels)
+      const lo = Math.max(ra.zBase, rb.zBase)
+      const hi = Math.min(ra.zTop, rb.zTop)
+      const shareTramo = hi - lo > 1e-6
+      const at = (c: typeof a, r: typeof ra, z: number) => columnPosAtElevation(c, r.zBase, r.zTop, z)
+      if (
+        shareTramo &&
+        (dist(at(a, ra, lo), at(b, rb, lo)) < 0.05 || dist(at(a, ra, hi), at(b, rb, hi)) < 0.05)
+      ) {
         push('grave', `Pilares ${a.name} e ${b.name} sobrepostos (mesma posição em planta).`, {
           kind: 'column',
           id: b.id,
         })
       }
+    }
+  }
+
+  // pilares inclinados (issue #37)
+  for (const col of project.columns) {
+    if (!columnIsInclined(col)) continue
+    const ax = columnAxisInfo(col, project.levels)
+    const ref = { kind: 'column' as const, id: col.id }
+    if (ax.height <= 1e-6) continue
+    if (ax.angleDeg > 45) {
+      push(
+        'media',
+        `Pilar ${col.name}: inclinação de ${ax.angleDeg.toFixed(0)}° com a vertical — acima de 45° a peça trabalha mais à flexão do que à compressão; confira se é pilar mesmo.`,
+        ref,
+      )
+    }
+    // a planta mostra o pilar na posição do nível mais baixo que a usa; nos
+    // outros níveis da mesma planta ele cruza em outro ponto
+    const crossed = project.levels.filter(
+      (l) => l.planId && l.elevation >= ax.zBase - 1e-6 && l.elevation <= ax.zTop + 1e-6,
+    )
+    const byPlan = new Map<string, number>()
+    for (const l of crossed) byPlan.set(l.planId!, (byPlan.get(l.planId!) ?? 0) + 1)
+    for (const [planId, n] of byPlan) {
+      if (n < 2) continue
+      const name = project.plans.find((p) => p.id === planId)?.name ?? '?'
+      push(
+        'media',
+        `Pilar ${col.name} é inclinado e atravessa ${n} níveis que usam a planta "${name}": ele cruza cada nível num ponto diferente, e as vigas dessa planta só o encontram onde a posição coincide. Use uma planta por nível nos pavimentos em que vigas chegam nele.`,
+        ref,
+        name,
+      )
     }
   }
 

@@ -658,6 +658,55 @@ export function buildMemorialPdf(
     0.3,
   )
 
+  // pilares inclinados (issue #37): geometria do eixo e empuxo nos níveis
+  const inclinedCols = results.columnDesign.filter((c) => c.inclination)
+  if (inclinedCols.length > 0) {
+    L.h2('8.1 Pilares inclinados — empuxo horizontal nos níveis')
+    L.para(
+      'O pilar inclinado entra no pórtico como barra ao longo do eixo real: esforços, esbeltez e armadura são ' +
+        'tomados nos eixos da barra, e o peso próprio pelo comprimento real. Onde a força normal muda (o pavimento ' +
+        'descarrega no pilar) ou termina (base e topo), a componente horizontal Hd = |ΔNd|·sen θ tem de ser ' +
+        'equilibrada pelo pavimento — laje e vigas, como tirante ou escora — ou pela fundação. A análise já a ' +
+        'distribui pelo diafragma; a tabela mostra o valor para a conferência da ligação. As,tirante = Hd/fyd é a ' +
+        'armadura que resistiria a Hd sozinha, em tração simples.',
+      7.8,
+      'I',
+      0.3,
+    )
+    L.table(
+      [
+        { t: 'Pilar', w: 12 },
+        { t: 'θ c/ vertical', w: 16, align: 'r' },
+        { t: 'L real (m)', w: 14, align: 'r' },
+        { t: 'Nível', w: 26 },
+        { t: 'ΔNd (kN)', w: 15, align: 'r' },
+        { t: 'Hd (kN)', w: 14, align: 'r' },
+        { t: 'O pilar', w: 34 },
+        { t: 'As,tirante (cm²)', w: 20, align: 'r' },
+      ],
+      inclinedCols.flatMap((c) =>
+        c.inclination!.thrusts.map((t, i) => [
+          i === 0 ? c.name : '',
+          i === 0 ? `${fmt(c.inclination!.angleDeg, 1)}°` : '',
+          i === 0 ? fmt(c.inclination!.length, 2) : '',
+          `${t.levelName}${t.where === 'base' ? ' (base)' : t.where === 'topo' ? ' (topo)' : ''}`,
+          fmt(t.dNd, 0),
+          fmt(t.hd, 1),
+          `empurra ${t.where === 'base' ? 'a fundação' : 'o pavimento'} p/ o lado ${t.sense === 1 ? 'do topo' : 'oposto ao topo'}`,
+          cm2(t.asTie),
+        ]),
+      ),
+      7.0,
+    )
+    L.para(
+      'A força horizontal na base não entra no dimensionamento da sapata ou do bloco deste memorial: confira a ' +
+        'fundação (deslizamento, excentricidade) ou trave as bases com viga de equilíbrio.',
+      7.8,
+      'I',
+      0.3,
+    )
+  }
+
   // ---------------------------------------------------------------- 9. lajes
   L.h1(
     st.slabMethod === 'grelha'

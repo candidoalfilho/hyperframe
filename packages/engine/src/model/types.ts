@@ -79,8 +79,14 @@ export interface Column {
   id: string
   /** P1, P2… */
   name: string
-  /** posição do CENTRÓIDE da seção em planta, m */
+  /** posição do CENTRÓIDE da seção em planta, m — no pilar inclinado, a da BASE */
   pos: Vec2
+  /**
+   * pilar inclinado (issue #37): deslocamento em planta do TOPO em relação à
+   * base, m. O eixo é uma reta da base ao topo. Ausente = vertical.
+   * Ver `model/columnAxis.ts`.
+   */
+  topOffset?: Vec2
   section: ColumnSection
   /**
    * 0   → dimensão `h` da seção ao longo do eixo global X

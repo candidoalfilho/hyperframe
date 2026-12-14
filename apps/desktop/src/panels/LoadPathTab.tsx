@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import {
+  columnsAtLevel,
   columnFootprint,
   columnHalfExtents,
   computeLoadPath,
@@ -356,12 +357,13 @@ function PlanView({
   const levelIndexById = useMemo(() => new Map(levels.map((l, i) => [l.id, i])), [levels])
   const columns = useMemo(
     () =>
-      project.columns.filter((c) => {
+      // pilar inclinado (issue #37): onde o eixo cruza este pavimento
+      (levels[li] ? columnsAtLevel(project, levels[li].id) : project.columns).filter((c) => {
         const ib = levelIndexById.get(c.baseLevelId) ?? 0
         const it = levelIndexById.get(c.topLevelId) ?? levels.length - 1
         return li >= ib && li <= it
       }),
-    [project.columns, levelIndexById, levels.length, li],
+    [project, levelIndexById, levels, li],
   )
   const edges = useMemo(() => lp.slabEdges.filter((e) => e.levelIndex === li), [lp, li])
   const slabs = useMemo(() => lp.elements.filter((e) => e.kind === 'slab' && e.levelIndex === li), [lp, li])
@@ -378,7 +380,7 @@ function PlanView({
       maxX = Math.max(maxX, p.x)
       maxY = Math.max(maxY, p.y)
     }
-    for (const c of project.columns) add(c.pos)
+    for (const c of columns) add(c.pos)
     for (const b of beams) for (const p of b.path) add(p)
     for (const e of edges) {
       add(e.a)

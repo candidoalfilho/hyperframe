@@ -18,7 +18,10 @@ export function buildColumnElevationDrawing(
   det: ColumnDetailInfo,
 ): Drawing {
   const prims: DrawingPrimitive[] = []
-  const title = `PILAR ${det.name} — ELEVAÇÃO`
+  const title =
+    det.inclinationDeg !== undefined
+      ? `PILAR ${det.name} — ELEVAÇÃO (INCLINADO ${det.inclinationDeg.toFixed(1).replace('.', ',')}° COM A VERTICAL — COMPRIMENTOS REAIS NO QUADRO)`
+      : `PILAR ${det.name} — ELEVAÇÃO`
   const col = project.columns.find((c) => c.id === det.columnId)
   if (!col) return { title, primitives: prims, bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 } }
 
@@ -157,13 +160,17 @@ export function buildColumnElevationDrawing(
     // estribos do tramo
     const s = det.stirrupSpacing
     const hasJoint = det.jointLength !== undefined && det.jointSpacing !== undefined
-    let nSt = Math.max(2, Math.ceil(det.storyHeights[i] / s))
+    // pilar inclinado: a contagem vem do comprimento real do tramo; o desenho
+    // é a projeção vertical, então as posições são rebatidas para a altura
+    const realLen = det.storyLengths?.[i] ?? det.storyHeights[i]
+    const toHeight = det.storyHeights[i] / realLen
+    let nSt = Math.max(2, Math.ceil(realLen / s))
     if (hasJoint) {
       // trecho junto aos nós com passo menor: desenha as posições reais
-      const offs = columnStirrupOffsets(det.storyHeights[i], s, det.jointLength, det.jointSpacing)
+      const offs = columnStirrupOffsets(realLen, s, det.jointLength, det.jointSpacing)
       nSt = offs.length
       for (const o of offs) {
-        prims.push({ kind: 'line', x1: -barX, y1: zb + o, x2: barX, y2: zb + o, layer: 'ESTRIBOS' })
+        prims.push({ kind: 'line', x1: -barX, y1: zb + o * toHeight, x2: barX, y2: zb + o * toHeight, layer: 'ESTRIBOS' })
       }
     } else {
       for (let k = 0; k <= nSt; k++) {
@@ -276,6 +283,19 @@ export function buildColumnElevationDrawing(
   const aSt = (Math.PI * det.stirrupPhi * det.stirrupPhi) / 4
   let ty = z0 - fndH - 0.5
   prims.push({ kind: 'text', x: -half - 0.6, y: ty, text: `QUADRO DE FERROS — PILAR ${det.name}`, height: 0.16, layer: 'TEXTOS' })
+  if (det.inclinationDeg !== undefined) {
+    // pilar inclinado (issue #37): a elevação é rebatida (alturas de nível);
+    // barras e estribos saem pelo comprimento real do eixo
+    ty -= 0.28
+    prims.push({
+      kind: 'text',
+      x: -half - 0.6,
+      y: ty,
+      text: `PILAR INCLINADO ${det.inclinationDeg.toFixed(1).replace('.', ',')}° COM A VERTICAL — elevação rebatida; comprimentos reais pelo eixo (${(det.storyLengths ?? det.storyHeights).map((l) => Math.round(l * 100)).join(' + ')} cm); estribos perpendiculares ao eixo`,
+      height: 0.13,
+      layer: 'TEXTOS',
+    })
+  }
   let totalKg = 0
   const stirrupPerimTxt = () => {
     // comprimento unitário estimado do estribo: perímetro − 2·cobrimento + gancho
@@ -283,12 +303,13 @@ export function buildColumnElevationDrawing(
     return per + 0.15
   }
   for (let i = 0; i < nT; i++) {
-    const len = det.storyHeights[i] + (i === nT - 1 ? 0 : lap)
+    const real = det.storyLengths?.[i] ?? det.storyHeights[i]
+    const len = real + (i === nT - 1 ? 0 : lap)
     const kgL = det.barsN * len * aBar * rho
     const nSt =
       det.jointLength !== undefined && det.jointSpacing !== undefined
-        ? columnStirrupOffsets(det.storyHeights[i], det.stirrupSpacing, det.jointLength, det.jointSpacing).length
-        : Math.max(2, Math.ceil(det.storyHeights[i] / det.stirrupSpacing))
+        ? columnStirrupOffsets(real, det.stirrupSpacing, det.jointLength, det.jointSpacing).length
+        : Math.max(2, Math.ceil(real / det.stirrupSpacing))
     const su = stirrupPerimTxt()
     const kgS = nSt * su * aSt * rho
     totalKg += kgL + kgS
