@@ -868,6 +868,20 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.71 — Issue #42 (2º relato): estribo do pilar acompanha a bitola escolhida
+
+> Trocar 4 φ 12,5 por 6 φ 10 num pilar — arranjo que atende — aparecia como
+> falha: o estribo ficava com o passo calculado para a bitola antiga.
+
+- [x] Ao trocar a **bitola longitudinal do pilar** no editor de armaduras, o
+  estribo passa a acompanhar a barra adotada: φt ≥ max(5 mm; φ/4) e passo ≤
+  min(20 cm; menor dimensão; 12φ) — NBR 6118 §18.4.3. Quadro de ferros,
+  desenho e 3D seguem o estribo novo
+- [x] Estribo informado pelo engenheiro continua tendo prioridade (e a
+  verificação aponta se ele não atender)
+- [x] A regra do estribo do pilar virou função única (`columnStirrups`), usada
+  pelo dimensionamento e pelo editor
+
 ## v0.2.70 — Issue #42: barras superiores até o pilar, porta-estribos e viga pela face do pilar
 
 > Marcar "até o outro apoio" mudava o comprimento da barra, mas o desenho a

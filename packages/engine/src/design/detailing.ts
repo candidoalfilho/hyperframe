@@ -15,7 +15,7 @@ import type {
 import { concreteProps, coverFor, fyd as fydOf } from '../nbr/nbr6118/materials'
 import { basicAnchorage, fbd, requiredAnchorage, shiftAl } from '../nbr/nbr6118/anchorage'
 import { columnSectionInfo, insetRectilinear } from '../model/columnSection'
-import { placeBars } from '../nbr/nbr6118/columnDesign'
+import { columnStirrups, placeBars } from '../nbr/nbr6118/columnDesign'
 import { checkBeamSpan, checkColumn } from './rebarCheck'
 import { planHangers, planTopBars, supportStations, TOP_EDGE_EMBED } from './topBars'
 import type { HangerPlan, TopBarGroup } from './topBars'
@@ -541,8 +541,17 @@ export function runDetailing(
     for (let i = iBase; i < iTop; i++) {
       storyHeights.push(levelsSorted[i + 1].elevation - levelsSorted[i].elevation)
     }
-    const stirrupPhi = ov?.stirrupPhi ?? cd.stirrupPhi
-    const stirrupSpacing = ov?.stirrupSpacing ?? cd.stirrupSpacing
+    // bitola longitudinal trocada no editor: o estribo acompanha a barra
+    // adotada (NBR 6118 §18.4.3: φt ≥ φ/4 e passo ≤ 12φ), a menos que o
+    // engenheiro também tenha informado o estribo
+    const stAuto =
+      cd.check && Math.abs(barsPhi - cd.barsPhi) > 1e-9 ? columnStirrups(cd.check.sec, barsPhi) : null
+    const stirrupPhi = ov?.stirrupPhi ?? stAuto?.phi ?? cd.stirrupPhi
+    const stirrupSpacing = ov?.stirrupSpacing ?? stAuto?.spacing ?? cd.stirrupSpacing
+    const stFollows =
+      !!stAuto &&
+      ((ov?.stirrupPhi === undefined && Math.abs(stirrupPhi - cd.stirrupPhi) > 1e-9) ||
+        (ov?.stirrupSpacing === undefined && Math.abs(stirrupSpacing - cd.stirrupSpacing) > 1e-9))
     // trecho junto aos nós com passo menor (acima e abaixo de cada pavimento)
     const joint =
       ov?.jointLength && ov.jointLength > 0.01 && ov.jointSpacing && ov.jointSpacing > 0.01
@@ -583,7 +592,9 @@ export function runDetailing(
           ? `c/ ${Math.round(joint.spacing * 100)} em ${Math.round(jl * 100)} cm junto aos nós; c/ ${Math.round(stirrupSpacing * 100)} no restante`
           : ov?.stirrupPhi || ov?.stirrupSpacing
             ? 'estribo ajustado manualmente'
-            : undefined,
+            : stFollows
+              ? 'estribo acompanha a bitola adotada (§18.4.3)'
+              : undefined,
       )
     }
     // posições das barras do arranjo adotado (se não couber, mantém as do programa)

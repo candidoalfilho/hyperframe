@@ -123,6 +123,9 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   sobra de 6 cm de um lado; pórtico de 5 m com 10 kN/m e eixo deslocado 15 cm ⇒ 25 kN por
   pilar e M = 25 × 0,15 = 3,75 kN·m, igual ao da viga lançada 15 cm fora do eixo; a soma das
   reações não muda com as vigas deslocadas.
+- Estribo de pilar (v0.2.71, §18.4.3): pilar 14×28 — φ10 ⇒ c/ 12 (12φ); φ12,5 e φ16 ⇒ c/ 14
+  (menor dimensão); pilar 30×60 — φ16 ⇒ c/ 19,2; φ25 ⇒ φt 6,3 c/ 20. Trocar 4 φ 12,5 por
+  6 φ 10 em 3,00 m: 25 estribos c/ 12 no lugar de 22 c/ 14.
   200 muros ao acaso: a base sugerida sempre fecha tombamento, deslizamento e tensão, e as
   tensões na base devolvem a resultante vertical. Fatores e sobrecarga mínima da NBR 11682
   conferidos em fontes secundárias (teses e memoriais), não no texto da norma

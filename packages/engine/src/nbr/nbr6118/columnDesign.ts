@@ -447,6 +447,25 @@ export interface ColumnDesignOutput {
 
 const CANDIDATE_PHIS = [0.0125, 0.016, 0.02, 0.025]
 const CANDIDATE_NS = [4, 6, 8, 10, 12, 16, 20]
+/**
+ * Estribos do pilar para a bitola longitudinal `phiL` (NBR 6118 §18.4.3):
+ * φt ≥ max(5 mm; φ/4), na bitola comercial que cobre; passo ≤ min(20 cm;
+ * menor dimensão da seção; 12φ para CA-50).
+ */
+export function columnStirrups(
+  sec: Pick<ColumnSectionDef, 'bw' | 'h' | 'minDim'>,
+  phiL: number,
+): { phi: number; spacing: number; spec: string } {
+  const phiT = Math.max(0.005, phiL / 4)
+  const phiTmm = phiT <= 0.005 + 1e-9 ? 5 : phiT <= 0.0063 + 1e-9 ? 6.3 : 8
+  const spacing = Math.min(0.2, sec.minDim ?? Math.min(sec.bw, sec.h), 12 * phiL)
+  return {
+    phi: phiTmm / 1000,
+    spacing,
+    spec: `φ${phiTmm % 1 === 0 ? phiTmm.toFixed(0) : phiTmm} c/ ${Math.round(spacing * 100)}`,
+  }
+}
+
 /** circular: mínimo 6 barras; L: uma barra por vértice (6) — §18.4.2.1 */
 const CANDIDATE_NS_ROUND = [6, 8, 10, 12, 16, 20]
 
@@ -521,14 +540,7 @@ export function designColumnSection(
   }
 
   const phiL = best?.phi ?? CANDIDATE_PHIS[CANDIDATE_PHIS.length - 1]
-  const phiT = Math.max(0.005, phiL / 4)
-  const phiTmm = phiT <= 0.005 ? 5 : phiT <= 0.0063 ? 6.3 : 8
-  const spacing = Math.min(0.2, sec.minDim ?? Math.min(sec.bw, sec.h), 12 * phiL)
-  const stirrups = {
-    phi: phiTmm / 1000,
-    spacing,
-    spec: `φ${phiTmm % 1 === 0 ? phiTmm.toFixed(0) : phiTmm} c/ ${Math.round(spacing * 100)}`,
-  }
+  const stirrups = columnStirrups(sec, phiL)
 
   if (!best) {
     notes.push('Nenhum arranjo até ρ=4% atende — aumente a seção do pilar.')
