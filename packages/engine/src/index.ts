@@ -254,6 +254,7 @@ export { computeWind, dragCoefficient, s2Factor, s3Factor } from './nbr/nbr6123/
 export { generateCombos } from './nbr/nbr8681/combinations'
 export {
   designColumnSection,
+  columnStirrups,
   interactionCurve,
   radialUtilization,
   placeBars,

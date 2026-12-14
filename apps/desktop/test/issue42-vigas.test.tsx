@@ -192,3 +192,19 @@ describe('editor de armaduras', () => {
     expect(st().d3.rebarCats['viga-montagem']).toBe(true)
   })
 })
+
+describe('editor de armaduras do pilar', () => {
+  it('trocar a bitola longitudinal: o estribo acompanha (passo ≤ 12φ) e a verificação do estribo passa', () => {
+    const results = analyze(project)
+    useStore.setState({ results, analysisStatus: 'done' })
+    const cd = results.columnDesign.find((c) => c.barsN > 0 && c.barsPhi > 0.01)!
+    st().setColumnRebarOverride({ columnId: cd.columnId, n: cd.barsN + 2, phi: 0.01 })
+    const det = st().results!.detailing.columns.find((c) => c.columnId === cd.columnId)!
+    expect(det.barsPhi).toBe(0.01)
+    expect(det.stirrupSpacing).toBeCloseTo(0.12, 9)
+    const ck = st().results!.detailing.checks!.columns.find((c) => c.columnId === cd.columnId)!
+    expect(ck.items.find((i) => i.id === 'st-s')!.ok).toBe(true)
+    expect(ck.items.find((i) => i.id === 'st-phi')!.ok).toBe(true)
+    expect(st().analysisStatus).toBe('done')
+  })
+})
