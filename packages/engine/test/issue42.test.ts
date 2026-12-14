@@ -382,11 +382,14 @@ describe('detalhamento da viga de dois vãos', () => {
     const d = detail([through(0, 'negRight'), through(1, 'negLeft')])
     const [s0, s1] = spansOf(d, 'B101')
     const bar = s0.negRight!
-    // de 10 cm além do P1 a 10 cm além do P3, ganchos de 25 cm: 7,32 + 0,50 = 7,82 ⇒ 7,85
-    expect(bar.x0).toBeCloseTo(-0.1, 9)
-    expect(bar.x1).toBeCloseTo(7.22, 9)
+    // da face externa do P1 à do P3 menos o cobrimento (pilar de 28 cm: 14 − 3 = 11 cm
+    // além do eixo), pernas de 24 cm (30 − 2·3): 7,34 + 0,48 = 7,82 ⇒ 7,85 (issue #25)
+    expect(bar.x0).toBeCloseTo(-0.11, 9)
+    expect(bar.x1).toBeCloseTo(7.23, 9)
     expect(bar.length).toBeCloseTo(7.85, 9)
-    expect(bar).toMatchObject({ through: true, legStart: 0.25, legEnd: 0.25 })
+    expect(bar.through).toBe(true)
+    expect(bar.legStart).toBeCloseTo(0.24, 9)
+    expect(bar.legEnd).toBeCloseTo(0.24, 9)
     for (const r of [s0.negLeft, s1.negLeft, s1.negRight]) {
       expect(r).toMatchObject({ shared: true, pos: bar.pos, home: { spanIndex: 0, slot: 'negRight' } })
     }
@@ -440,8 +443,8 @@ describe('desenho e 3D', () => {
     // barras com gancho para baixo (as de cima): só uma
     const top = bars(d).filter((b) => b.points[0].y < b.points[1].y)
     expect(top.length).toBe(1)
-    expect(xs(top[0])[0]).toBeCloseTo(-0.1, 9)
-    expect(xs(top[0])[1]).toBeCloseTo(7.22, 9)
+    expect(xs(top[0])[0]).toBeCloseTo(-0.11, 9)
+    expect(xs(top[0])[1]).toBeCloseTo(7.23, 9)
     expect(draw(d).primitives.some((p) => p.kind === 'text' && p.text.includes('C=785'))).toBe(true)
   })
 

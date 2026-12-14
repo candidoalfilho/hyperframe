@@ -227,9 +227,13 @@ describe('pranchas a partir de analyze(createSampleProject())', () => {
 
   it('detalhamento executivo: pernas de gancho, al e numeração por viga', () => {
     const beams = results.detailing.beams
-    // positivo do 1º vão tem gancho na ponta esquerda (perna ≈ h − 2·cobrimento)
+    // positivo do 1º vão ancora no apoio de extremidade: vai até a face externa
+    // menos o cobrimento (issue #25)
     const first = beams[0]
-    expect(first.positive.legStart).toBeGreaterThan(0.1)
+    const anc = first.positive.anchorStart!
+    expect(anc.support).toBe('extremo')
+    expect(anc.embed).toBeCloseTo(anc.available!, 9)
+    expect(first.positive.x0!).toBeLessThan(0)
     // negativos carregam perna e cobrem além de 2·0,25·ℓ (inclui al + ganchos)
     const withNeg = beams.find((b) => b.negLeft || b.negRight)!
     const neg = (withNeg.negLeft ?? withNeg.negRight)!

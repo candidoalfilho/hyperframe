@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { temporal } from 'zundo'
+import { analysisInputChanged } from './historyGuard'
 import {
   polygonArea,
   createSampleProject,
@@ -2132,6 +2133,49 @@ useStore.subscribe((s, prev) => {
   const fallback = [...sorted].reverse().find((l) => l.planId) ?? sorted[sorted.length - 1]
   if (fallback) useStore.setState({ activeLevelId: fallback.id })
 })
+
+// desfazer/refazer só devolvem o projeto: quando o que mudou foi algo que o
+// app recalcula sem reanalisar (ajustes de armadura, fundações editadas,
+// muros de arrimo), esse pedaço dos resultados tem de ser refeito — senão a
+// tela continua mostrando o que foi desfeito
+useStore.subscribe((s, prev) => {
+  if (!s.results || s.results !== prev.results || s.project === prev.project) return
+  const a = s.project
+  const b = prev.project
+  // mudou o modelo: os resultados vão sair (guarda abaixo), nada a refazer
+  if (analysisInputChanged(a, b)) return
+  const r = s.results
+  const patch: Partial<AnalysisResults> = {}
+  if (
+    a.rebarOverrides !== b.rebarOverrides ||
+    a.columnRebarOverrides !== b.columnRebarOverrides ||
+    a.rebarOverridesOff !== b.rebarOverridesOff
+  )
+    patch.detailing = runDetailing(a, r.beamDesign, r.columnDesign, r.beamService)
+  if (a.foundationOverrides !== b.foundationOverrides)
+    patch.foundations = runFoundationDesign(a, r.model, r.cases.els)
+  if (a.retainingWalls !== b.retainingWalls) patch.retainingWalls = runRetainingWalls(a)
+  if (Object.keys(patch).length > 0) useStore.setState({ results: { ...r, ...patch } })
+})
+
+// …e quando o que voltou muda o modelo de cálculo, os resultados da tela são
+// de outro modelo: saem, e o projeto pede nova análise. A guarda fica no
+// próprio desfazer/refazer, então vale para o atalho, o botão e os testes.
+{
+  const hist = useStore.temporal
+  const guarded =
+    (raw: (steps?: number) => void) =>
+    (steps?: number): void => {
+      const before = useStore.getState()
+      raw(steps)
+      const after = useStore.getState()
+      if (!before.results || !after.results) return
+      if (analysisInputChanged(after.project, before.project)) {
+        useStore.setState({ results: null, analysisStatus: 'idle' })
+      }
+    }
+  hist.setState({ undo: guarded(hist.getState().undo), redo: guarded(hist.getState().redo) })
+}
 
 // aplica o tema salvo antes do primeiro paint (tokens em data-theme no <html>)
 if (typeof document !== 'undefined') applyTheme(useStore.getState().theme)

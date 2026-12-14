@@ -370,8 +370,11 @@ describe('apoios no detalhe da viga', () => {
         expect(f.y2).toBeLessThan(0)
       }
     })
-    // o resto do desenho não muda
-    const rest = (d: Drawing) => d.primitives.filter((p) => !['CONTORNO', 'PILARES', 'EIXOS'].includes(p.layer))
+    // o resto do desenho não muda (o título acompanha a borda esquerda do desenho)
+    const rest = (d: Drawing) =>
+      d.primitives.filter(
+        (p) => !['CONTORNO', 'PILARES', 'EIXOS'].includes(p.layer) && !(p.kind === 'text' && p.text.startsWith('VIGA ')),
+      )
     expect(rest(now)).toEqual(rest(old))
   })
 

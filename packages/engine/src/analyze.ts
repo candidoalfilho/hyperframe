@@ -12,7 +12,7 @@ import {
 } from './nbr/nbr6118/beamDesign'
 import { effectiveFlange, designTBeamFlexure } from './nbr/nbr6118/tSection'
 import { flankingSlabs } from './analysis/flange'
-import { spanFaceOffsets } from './analysis/spanFaces'
+import { spanSupports } from './analysis/spanFaces'
 import { designStirrupBands } from './nbr/nbr6118/stirrupBands'
 import { designDeepBeam } from './nbr/nbr6118/deepBeam'
 import { gammaZ, alphaParam } from './nbr/nbr6118/stability'
@@ -1136,7 +1136,7 @@ function designBeams(
     // faixas, vai de face a face dos apoios.
     const nodeS = model.nodes[first.ni]
     const nodeE = model.nodes[lastM.nj]
-    const faces = spanFaceOffsets({
+    const faces = spanSupports({
       project,
       plan: planOfBeam,
       levelIndex: nodeS.levelIndex,
@@ -1229,6 +1229,7 @@ function designBeams(
       skin,
       steelKg,
       status: fail ? 'falha' : warn ? 'atencao' : 'ok',
+      supports: { start: faces.start, end: faces.end },
     })
   }
 

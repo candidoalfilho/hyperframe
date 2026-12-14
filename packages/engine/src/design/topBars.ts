@@ -97,6 +97,9 @@ export interface TopBarGroup {
   through: boolean
   /** negativa de extremidade simples (entra no apoio e dobra) */
   edge: boolean
+  /** a ponta inicial / final ancora no apoio de extremidade da viga (issue #25) */
+  edgeStart: boolean
+  edgeEnd: boolean
   /** maior área necessária entre os lados atendidos, m² */
   asRequired: number
   /** corte pelo ponto de momento nulo da envoltória (senão, 0,25·ℓ) */
@@ -106,8 +109,21 @@ export interface TopBarGroup {
 }
 
 export interface TopBarContext {
-  /** lb,nec (§9.4.2.5) da barra φ com a área calculada e a efetiva; hook = com gancho */
-  lb: (phi: number, asCalc: number, asEf: number, hook: boolean) => number
+  /**
+   * lb,nec (§9.4.2.5) da barra φ com a área calculada e a efetiva; hook = com
+   * gancho; `span` = vão em que a barra ancora (a zona de aderência depende da
+   * altura da viga, §9.3.1)
+   */
+  lb: (phi: number, asCalc: number, asEf: number, hook: boolean, span?: number) => number
+  /**
+   * ancoragem nos apoios de extremidade da viga (issue #25): quanto a barra
+   * passa do nó e o que o gancho acrescenta ao corte. Ausente = entra
+   * TOP_EDGE_EMBED e dobra com a perna do vão.
+   */
+  edge?: {
+    start?: { embed: number; leg: (phi: number) => number }
+    end?: { embed: number; leg: (phi: number) => number }
+  }
 }
 
 interface Side {
@@ -226,10 +242,15 @@ export function planTopBars(spans: TopSpanInput[], ctx: TopBarContext): TopBarGr
     const asReq = Math.max(...members.map((r) => r.asReq))
     const asEf = manualBars || members.length > 1 ? Math.max(n * area(phi), 0) : first.asEf
 
+    // apoios de extremidade: entrada além do nó e o que o gancho acrescenta
+    const embS = ctx.edge?.start?.embed ?? TOP_EDGE_EMBED
+    const embE = ctx.edge?.end?.embed ?? TOP_EDGE_EMBED
+    const legS = ctx.edge?.start ? ctx.edge.start.leg(phi) : spans[0].leg
+    const legE = ctx.edge?.end ? ctx.edge.end.leg(phi) : spans[N - 1].leg
     /** quanto a barra entra no vão a partir do apoio, pelo diagrama daquele lado */
     const sideOf = (s: Side, half: boolean): number => {
       const sp = spans[s.span]
-      const lbHook = ctx.lb(phi, s.f.as, asEf, true)
+      const lbHook = ctx.lb(phi, s.f.as, asEf, true, s.span)
       const byZero = s.f.cutZero !== undefined && s.f.cutZero > 0
       const full = Math.min(byZero ? s.f.cutZero! + sp.al + lbHook : 0.25 * sp.length + sp.al + lbHook, sp.length)
       if (!half) return Math.max(full, lbHook)
@@ -239,8 +260,8 @@ export function planTopBars(spans: TopSpanInput[], ctx: TopBarContext): TopBarGr
     const reach = (r: Raw, half: boolean): { l: number; r: number } => {
       const a = r.sides.find((s) => s.slot === 'negRight')
       const b = r.sides.find((s) => s.slot === 'negLeft')
-      if (r.j === 0) return { l: TOP_EDGE_EMBED, r: round5(sideOf(b!, half) + TOP_EDGE_EMBED) - TOP_EDGE_EMBED }
-      if (r.j === N) return { l: round5(sideOf(a!, half) + TOP_EDGE_EMBED) - TOP_EDGE_EMBED, r: TOP_EDGE_EMBED }
+      if (r.j === 0) return { l: embS, r: round5(sideOf(b!, half) + embS) - embS }
+      if (r.j === N) return { l: round5(sideOf(a!, half) + embE) - embE, r: embE }
       // lado sem momento: espelha o outro, sem passar do vão vizinho
       const l = a ? sideOf(a, half) : Math.min(sideOf(b!, half), spans[r.j - 1].length)
       const rr = b ? sideOf(b, half) : Math.min(sideOf(a!, half), spans[r.j].length)
@@ -248,7 +269,17 @@ export function planTopBars(spans: TopSpanInput[], ctx: TopBarContext): TopBarGr
       return { l: l + slack, r: rr + slack }
     }
     const legOf = (r: Raw, sideLeft: boolean): number =>
-      r.j === 0 ? spans[0].leg : r.j === N ? spans[N - 1].leg : sideLeft ? spans[r.j - 1].leg : spans[r.j].leg
+      r.j === 0
+        ? sideLeft
+          ? legS
+          : spans[0].leg
+        : r.j === N
+          ? sideLeft
+            ? spans[N - 1].leg
+            : legE
+          : sideLeft
+            ? spans[r.j - 1].leg
+            : spans[r.j].leg
 
     // pontas: corte pelo diagrama, ou ancoragem no apoio aonde a barra prolongada chega
     let x0: number
@@ -257,10 +288,10 @@ export function planTopBars(spans: TopSpanInput[], ctx: TopBarContext): TopBarGr
     if (farLeft) {
       const m = first.j - 1
       if (m === 0) {
-        x0 = X[0] - TOP_EDGE_EMBED
-        legStart = spans[0].leg
+        x0 = X[0] - embS
+        legStart = legS
       } else {
-        x0 = X[m] - ctx.lb(phi, asReq, asEf, false)
+        x0 = X[m] - ctx.lb(phi, asReq, asEf, false, m)
         legStart = 0
       }
     } else {
@@ -273,10 +304,10 @@ export function planTopBars(spans: TopSpanInput[], ctx: TopBarContext): TopBarGr
     if (farRight) {
       const m = last.j + 1
       if (m === N) {
-        x1 = X[N] + TOP_EDGE_EMBED
-        legEnd = spans[N - 1].leg
+        x1 = X[N] + embE
+        legEnd = legE
       } else {
-        x1 = X[m] + ctx.lb(phi, asReq, asEf, false)
+        x1 = X[m] + ctx.lb(phi, asReq, asEf, false, m - 1)
         legEnd = 0
       }
     } else {
@@ -344,6 +375,8 @@ export function planTopBars(spans: TopSpanInput[], ctx: TopBarContext): TopBarGr
       manualLength: ovLen !== undefined,
       through,
       edge,
+      edgeStart: first.j === 0 || (farLeft && first.j - 1 === 0),
+      edgeEnd: last.j === N || (farRight && last.j + 1 === N),
       asRequired: asReq,
       byDiagram: members.every((r) => r.sides.every((s) => s.f.cutZero !== undefined && s.f.cutZero > 0)),
       cut,

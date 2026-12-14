@@ -11,6 +11,7 @@ import { stirrupFieldsOf } from '@hyperframe/engine'
 import { useStore } from '../store'
 import { NumberField, OptionalNumberField } from '../panels/NumberField'
 import { IconChevronDown } from '../components/Icons'
+import { BarAnchors } from './AnchorEditor'
 
 /**
  * Editor de armaduras (issue #12) — vigas e pilares. Os ajustes entram no
@@ -497,6 +498,7 @@ export function BeamRebarEditor({ beamId }: { beamId: string }) {
               programa={prog(bd?.positive)}
               disabled={off}
             />
+            <BarAnchors beamId={beamId} spanIndex={sp.spanIndex} slot="positive" disabled={off} />
             {sp.negLeft && (
               <BarSlot
                 label="neg. esq."
@@ -508,6 +510,7 @@ export function BeamRebarEditor({ beamId }: { beamId: string }) {
                 disabled={off}
               />
             )}
+            <BarAnchors beamId={beamId} spanIndex={sp.spanIndex} slot="negLeft" disabled={off} />
             {sp.negRight && (
               <BarSlot
                 label="neg. dir."
@@ -519,6 +522,7 @@ export function BeamRebarEditor({ beamId }: { beamId: string }) {
                 disabled={off}
               />
             )}
+            <BarAnchors beamId={beamId} spanIndex={sp.spanIndex} slot="negRight" disabled={off} />
             {sp.top && (
               <BarSlot
                 label="porta-estr."

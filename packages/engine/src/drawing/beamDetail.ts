@@ -11,7 +11,7 @@
  * A prancha continua exigindo revisão/assinatura de engenheiro.
  */
 
-import type { BeamDetailSpan, RebarItem } from '../analysis/types'
+import type { BarEndAnchorage, BeamDetailSpan, RebarItem } from '../analysis/types'
 import { NEG_EDGE_EMBED } from '../design/detailing'
 import type { Drawing, DrawingPrimitive } from './types'
 import { boundsOfPrimitives } from './formwork'
@@ -155,17 +155,31 @@ export function buildBeamDetailDrawing(
     legB: number,
     dir: 1 | -1,
     hMax: number,
+    /** tipo de gancho de cada ponta (issue #25): 135° e 180° voltam a ponta reta */
+    ends?: { a?: BarEndAnchorage; b?: BarEndAnchorage },
   ): void => {
     const la = Math.min(legA, hMax)
     const lb = Math.min(legB, hMax)
+    const bent = (e?: BarEndAnchorage) => !!e && (e.kind === 'g135' || e.kind === 'g180')
     if (la <= 0 && lb <= 0) {
       prims.push({ kind: 'line', x1: xa, y1: y, x2: xb, y2: y, layer: 'ARMADURA' })
       return
     }
+    /** dobra e ponta reta do gancho de 135°/180°, a partir da ponta da barra */
+    const curl = (e: BarEndAnchorage, x: number, back: 1 | -1): { x: number; y: number }[] => {
+      const half = e.kind === 'g135'
+      // na escala do desenho a dobra fica com pelo menos 4 cm para ser legível
+      const rise = Math.min(Math.max(half ? e.pinD : e.pinD + 0.01, 0.04), hMax)
+      const run = Math.max(half ? e.tail * Math.SQRT1_2 : e.tail, 0.04)
+      return [
+        { x: x + back * run, y: y + dir * (rise + (half ? run : 0)) },
+        { x, y: y + dir * rise },
+      ]
+    }
     const points = []
-    if (la > 0) points.push({ x: xa, y: y + dir * la })
+    if (la > 0) points.push(...(bent(ends?.a) ? curl(ends!.a!, xa, 1) : [{ x: xa, y: y + dir * la }]))
     points.push({ x: xa, y }, { x: xb, y })
-    if (lb > 0) points.push({ x: xb, y: y + dir * lb })
+    if (lb > 0) points.push(...(bent(ends?.b) ? curl(ends!.b!, xb, -1).reverse() : [{ x: xb, y: y + dir * lb }]))
     prims.push({ kind: 'polyline', points, closed: false, layer: 'ARMADURA' })
   }
 
@@ -197,11 +211,14 @@ export function buildBeamDetailDrawing(
       const legS = pos.legStart ?? 0
       const legE = pos.legEnd ?? 0
       const run = Math.max(pos.length - legS - legE, 0.1)
-      bar(mid - run / 2, mid + run / 2, 0.08, legS, legE, 1, h - 0.16)
+      // com a geometria gravada (issue #25), a barra vai de apoio a apoio
+      const [pa, pb] =
+        pos.x0 !== undefined && pos.x1 !== undefined ? [x0 + pos.x0, x0 + pos.x1] : [mid - run / 2, mid + run / 2]
+      bar(pa, pb, 0.08, legS, legE, 1, h - 0.16, { a: pos.anchorStart, b: pos.anchorEnd })
       // marcas de emenda por traspasse (peça comercial ≤ 12 m)
       const nSp = pos.splices ?? 0
       for (let j = 1; j <= nSp; j++) {
-        const x = mid - run / 2 + (run * j) / (nSp + 1)
+        const x = pa + ((pb - pa) * j) / (nSp + 1)
         prims.push({ kind: 'line', x1: x - 0.06, y1: 0.03, x2: x - 0.06, y2: 0.13, layer: 'ARMADURA' })
         prims.push({ kind: 'line', x1: x + 0.06, y1: 0.03, x2: x + 0.06, y2: 0.13, layer: 'ARMADURA' })
       }
@@ -248,12 +265,13 @@ export function buildBeamDetailDrawing(
           : [xc + NEG_EDGE_EMBED - r, xc + NEG_EDGE_EMBED]
       }
       const [bx0, bx1] = span(f.length, f.x0, f.x1)
-      bar(bx0, bx1, yBar, legA, legB, -1, yBar - 0.08)
+      const ends = { a: f.anchorStart, b: f.anchorEnd }
+      bar(bx0, bx1, yBar, legA, legB, -1, yBar - 0.08, ends)
       let label = barLabel(f.n, f.phi, f.length, f.pos)
       if (f.splices && f.spliceLap) label += ` (${f.splices} em. l0t=${Math.round(f.spliceLap * 100)})`
       if (f.cut) {
         const [cx0, cx1] = span(f.cut.length, f.cut.x0, f.cut.x1)
-        bar(cx0, cx1, yBar - 0.07, legA, legB, -1, yBar - 0.15)
+        bar(cx0, cx1, yBar - 0.07, legA, legB, -1, yBar - 0.15, ends)
         label += ` + ${barLabel(f.cut.n, f.phi, f.cut.length, f.cut.pos)}`
       }
       prims.push({

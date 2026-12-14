@@ -1499,6 +1499,54 @@ export function buildMemorialPdf(
     }
   }
 
+  // ------------------------- 14.3 ancoragem das barras de viga nos apoios
+  {
+    // pontas verificadas e, em detalhe, as editadas e as que não atendem (issue #25)
+    const lines: [string, string][] = []
+    let total = 0
+    let failing = 0
+    for (const c of results.detailing.checks?.beams ?? []) {
+      const d = results.detailing.beams.find((b) => b.beamId === c.beamId && b.spanIndex === c.spanIndex)
+      if (!d) continue
+      const anchorOf: Record<string, { manual?: boolean } | undefined> = {
+        'pos-ancS': d.positive.anchorStart,
+        'pos-ancE': d.positive.anchorEnd,
+        'negL-ancS': d.negLeft?.anchorStart,
+        'negL-ancE': d.negLeft?.anchorEnd,
+        'negR-ancS': d.negRight?.anchorStart,
+        'negR-ancE': d.negRight?.anchorEnd,
+      }
+      for (const i of c.items) {
+        const m = /^(.*-anc[SE])-(anc|hook)$/.exec(i.id)
+        if (!m) continue
+        if (m[2] === 'anc') total++
+        if (!i.ok) failing++
+        if (i.ok && !anchorOf[m[1]]?.manual) continue
+        lines.push([`Viga ${c.beamName} vão ${c.spanIndex + 1}`, `${i.label} — ${i.ok ? 'atende' : 'NÃO ATENDE'}: ${i.detail}`])
+      }
+    }
+    if (total > 0) {
+      L.h2('14.3 Ancoragem das barras de viga nos apoios')
+      L.para(
+        'Positivas: a barra vai até a face externa do apoio de extremidade menos o cobrimento, reta se ' +
+          'o comprimento necessário cabe e com gancho se não cabe; o comprimento a partir da face atende ' +
+          'máx(lb,nec; r + 5,5φ; 6 cm), com lb,nec = α·lb·As,calc/As,ef ≥ lb,mín (§9.4.2.5) e As,calc da ' +
+          'força RSd = (al/d)·Vd (§18.3.2.4); nos apoios intermediários, 10φ além da face (§18.3.2.4.1). ' +
+          'Negativas de extremidade: lb,nec a partir da face com a zona de aderência da barra superior ' +
+          '(§9.3.1); quando o trecho reto não basta, a ancoragem é completada pela perna da dobra (§9.4.2.1). ' +
+          'Ganchos: ponta reta ≥ 2φ, 4φ ou 8φ (180°, 135°, 90°) e pino da Tabela 9.1 (§9.4.2.3); α = 0,7 só ' +
+          'com cobrimento ≥ 3φ no plano normal ao do gancho. ' +
+          `${total} ponta(s) verificada(s)` +
+          (failing > 0 ? `; ${failing} verificação(ões) não atendida(s), listada(s) abaixo.` : '; todas atendem.') +
+          (lines.length > 0 && failing === 0 ? ' Abaixo, as pontas editadas pelo engenheiro.' : ''),
+        7.8,
+        'I',
+        0.3,
+      )
+      if (lines.length > 0) L.kv(lines, 120)
+    }
+  }
+
   // ------------------------------------------------------------- 15. avisos
   L.h1('15. Avisos da análise e premissas')
   if (results.warnings.length > 0) {

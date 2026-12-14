@@ -1,5 +1,6 @@
-import type { Project, RebarOverride } from '../model/types'
+import type { BarAnchorage, Project, RebarOverride } from '../model/types'
 import type {
+  BarEndAnchorage,
   BeamDetailSpan,
   BeamTopBar,
   BeamRebarCheck,
@@ -13,7 +14,16 @@ import type {
   SteelSummary,
 } from '../analysis/types'
 import { concreteProps, coverFor, fyd as fydOf } from '../nbr/nbr6118/materials'
-import { basicAnchorage, fbd, requiredAnchorage, shiftAl } from '../nbr/nbr6118/anchorage'
+import {
+  basicAnchorage,
+  fbd,
+  goodBondZone,
+  HOOK_LABEL,
+  requiredAnchorage,
+  shiftAl,
+  supportTieForce,
+} from '../nbr/nbr6118/anchorage'
+import { edgeTopAnchorage, endFace, positiveEndAnchorage } from './beamAnchorage'
 import { columnSectionInfo, insetRectilinear } from '../model/columnSection'
 import { columnStirrups, placeBars } from '../nbr/nbr6118/columnDesign'
 import { checkBeamSpan, checkColumn } from './rebarCheck'
@@ -209,6 +219,46 @@ export function runDetailing(
     const phi = ov?.phi ?? (st <= 0.0063 + 1e-9 ? 0.0063 : st <= 0.008 + 1e-9 ? 0.008 : 0.01)
     return { ov, n: Math.max(0, Math.round(ov?.n ?? 2)), phi, lap: Math.max(15 * phi, 0.2) }
   }
+  // ---- ancoragem nos apoios (issue #25)
+  const fyk = project.settings.steel.fyk
+  /** barras superiores: zona de aderência pela altura da viga (§9.3.1) */
+  const topGood = (bd: BeamSpanDesign, phi: number) =>
+    goodBondZone(bd.section.h, bd.section.h - coverBeam - stirrupPhiOf(bd) - phi / 2)
+  const lbTopBasic = (bd: BeamSpanDesign, phi: number) => basicAnchorage(phi, fydV, fbd(cp.fctd, topGood(bd, phi), phi))
+  const faceAt = (bd: BeamSpanDesign, side: 'start' | 'end') =>
+    endFace({
+      support: side === 'start' ? bd.supports?.start : bd.supports?.end,
+      face: side === 'start' ? bd.shear.faceStart : bd.shear.faceEnd,
+    })
+  /** negativa no apoio de extremidade da viga: `bd` = 1º vão (início) ou último (fim) */
+  const edgeTop = (
+    bd: BeamSpanDesign,
+    side: 'start' | 'end',
+    phi: number,
+    asCalc: number,
+    asEf: number,
+  ): BarEndAnchorage => {
+    const ov = ovFind(bd.beamId, bd.spanIndex, side === 'start' ? 'negLeft' : 'negRight')
+    const stPhi = stirrupPhiOf(bd)
+    return edgeTopAnchorage({
+      support: side === 'start' ? bd.supports?.start : bd.supports?.end,
+      face: side === 'start' ? bd.shear.faceStart : bd.shear.faceEnd,
+      phi,
+      asEf,
+      asCalc,
+      cover: coverBeam,
+      coverNormal: coverBeam + stPhi,
+      fyd: fydV,
+      fyk,
+      fctd: cp.fctd,
+      h: bd.section.h,
+      yBar: bd.section.h - coverBeam - stPhi - phi / 2,
+      legacyLeg: legOf(bd),
+      legacyEmbed: TOP_EDGE_EMBED,
+      override: side === 'start' ? ov?.anchorStart : ov?.anchorEnd,
+    })
+  }
+
   // armadura superior da viga inteira: uma negativa por apoio + porta-estribos
   const topPlans = new Map<string, { groups: TopBarGroup[]; hangers: HangerPlan[]; x: number[]; pos: Map<TopBarGroup, { pos: number; cut?: number }> }>()
   for (const [beamId, list] of spansByBeam) {
@@ -221,7 +271,28 @@ export function runDetailing(
       ovLeft: ovFind(beamId, bd.spanIndex, 'negLeft'),
       ovRight: ovFind(beamId, bd.spanIndex, 'negRight'),
     }))
-    const groups = planTopBars(inputs, { lb: lbOf })
+    const first = list[0]
+    const last = list[list.length - 1]
+    const groups = planTopBars(inputs, {
+      lb: (phi, asCalc, asEf, hook, span) =>
+        requiredAnchorage(
+          lbTopBasic(list[Math.min(Math.max(span ?? 0, 0), list.length - 1)], phi),
+          asCalc,
+          asEf,
+          phi,
+          hook,
+        ),
+      edge: {
+        start: {
+          embed: edgeTop(first, 'start', 0.01, 0, 1).embed - faceAt(first, 'start'),
+          leg: (phi) => edgeTop(first, 'start', phi, 0, 1).hookLength,
+        },
+        end: {
+          embed: edgeTop(last, 'end', 0.01, 0, 1).embed - faceAt(last, 'end'),
+          leg: (phi) => edgeTop(last, 'end', phi, 0, 1).hookLength,
+        },
+      },
+    })
     const hangers = planHangers(list, groups, (i) => hangerOf(list[i]).lap)
     topPlans.set(beamId, { groups, hangers, x: supportStations(list), pos: new Map() })
   }
@@ -251,22 +322,69 @@ export function runDetailing(
     const posPhi = ovP?.phi ?? bd.positive.barsPhi
     const posN = ovP?.n ?? bd.positive.barsN
 
-    // positivos: vão + ancoragem; gancho vertical (α=0,7) nas pontas EXTREMAS;
-    // acima de 12 m a barra é emendada por traspasse (§9.5.2)
+    // positivos: de apoio a apoio, com a ancoragem de cada ponta (issue #25) —
+    // no apoio de extremidade a barra vai até a face externa menos o cobrimento,
+    // reta se lb,nec cabe e com gancho se não cabe (§18.3.2.4.1); no apoio
+    // interno passa lb,nec além do eixo. Acima de 12 m, emenda por traspasse (§9.5.2)
     const hookStart = k === 0
     const hookEnd = k === siblings.length - 1
     const asEfPos = ovP ? posN * aPhi(posPhi) : bd.positive.asProvided || bd.positive.as
-    const legStart = hookStart ? leg : 0
-    const legEnd = hookEnd ? leg : 0
-    const posLenAuto = round5(
-      L +
-        lbOf(posPhi, bd.positive.as, asEfPos, hookStart) +
-        lbOf(posPhi, bd.positive.as, asEfPos, hookEnd) +
-        legStart +
-        legEnd,
-    )
+    const stPhiPos = stirrupPhiOf(bd)
+    const yPos = coverBeam + stPhiPos + posPhi / 2
+    const dPos = Math.max(h - yPos, 0.5 * h)
+    const env = bd.shearEnv && bd.shearEnv.v.length > 0 ? bd.shearEnv.v : null
+    /** cortante de cálculo junto a cada ponta do vão */
+    const vAt = (side: 'start' | 'end'): number => {
+      if (!env) return bd.shear.vd
+      const nE = env.length
+      return side === 'start'
+        ? Math.max(env[0], env[Math.min(1, nE - 1)])
+        : Math.max(env[nE - 1], env[Math.max(nE - 2, 0)])
+    }
+    const posEnd = (side: 'start' | 'end', anchor: BarAnchorage | undefined): BarEndAnchorage =>
+      positiveEndAnchorage({
+        extreme: side === 'start' ? hookStart : hookEnd,
+        support: side === 'start' ? bd.supports?.start : bd.supports?.end,
+        face: side === 'start' ? bd.shear.faceStart : bd.shear.faceEnd,
+        phi: posPhi,
+        asEf: asEfPos,
+        // força a ancorar no apoio: RSd = (al/d)·Vd (§18.3.2.4-b)
+        asCalc: supportTieForce(alOf(bd), dPos, vAt(side)) / fydV,
+        asSpan: bd.positive.as,
+        cover: coverBeam,
+        coverNormal: coverBeam + stPhiPos,
+        fyd: fydV,
+        fyk,
+        fctd: cp.fctd,
+        h,
+        yBar: yPos,
+        // sem a envoltória não dá para saber se a ponta é livre: admite reação
+        loaded: env ? vAt(side) > 0.1 * Math.max(bd.shear.vd, 1e-6) : true,
+        legacyLeg: leg,
+        override: anchor,
+      })
+    const ancS = posEnd('start', ovP?.anchorStart)
+    const ancE = posEnd('end', ovP?.anchorEnd)
+    // a barra acompanha a geometria do apoio (corte ao centímetro); na regra
+    // sem apoio identificado, o corte arredonda a 5 cm
+    const bound = (a: BarEndAnchorage) => a.support === 'extremo' || a.support === 'livre' || !!a.manual
+    const geometric = bound(ancS) || bound(ancE)
+    let posX0 = faceAt(bd, 'start') - ancS.embed
+    let posX1 = L - faceAt(bd, 'end') + ancE.embed
+    const hooksPos = ancS.hookLength + ancE.hookLength
+    // (para baixo: a barra não pode passar do que cabe no apoio)
+    const posLenAuto = geometric
+      ? Math.floor((posX1 - posX0 + hooksPos) * 100 + 1e-6) / 100
+      : round5(posX1 - posX0 + hooksPos)
     // comprimento de corte informado no editor (ao centímetro)
     const posLen = ovP?.length && ovP.length > 0 ? Math.round(ovP.length * 100) / 100 : posLenAuto
+    {
+      // o trecho reto que sobra do corte, centrado no que a ancoragem define
+      const run = Math.max(posLen - hooksPos, 0.1)
+      const midPos = (posX0 + posX1) / 2
+      posX0 = midPos - run / 2
+      posX1 = midPos + run / 2
+    }
     const spPos = planSplices(
       posLen,
       lbBasic(posPhi),
@@ -274,7 +392,15 @@ export function runDetailing(
       posPhi,
     )
     const posNotes: string[] = []
-    if (hookStart || hookEnd) posNotes.push('gancho vertical na(s) extremidade(s)')
+    const ancTxt = (a: BarEndAnchorage) =>
+      a.kind === 'reta' ? 'reta' : `${HOOK_LABEL[a.kind]} (ponta ${Math.round(a.tail * 100)} cm)`
+    if (ancS.kind !== 'reta' || ancE.kind !== 'reta') {
+      posNotes.push(
+        ancS.kind === ancE.kind && Math.abs(ancS.tail - ancE.tail) < 0.005
+          ? `ancoragem: ${ancTxt(ancS)} nas duas pontas`
+          : `ancoragem: ${ancTxt(ancS)} à esquerda, ${ancTxt(ancE)} à direita`,
+      )
+    }
     if (spPos.pieces > 1) {
       posNotes.push(
         `${spPos.pieces - 1} emenda(s) por traspasse l0t=${Math.round(spPos.lap * 100)} cm (§9.5.2)`,
@@ -323,7 +449,12 @@ export function runDetailing(
         return ref
       }
       const asEf = nTot * aPhi(g.phi)
-      const sp = planSplices(g.length, lbBasic(g.phi), lbOf(g.phi, g.asRequired, asEf, false), g.phi)
+      const lbTop = lbTopBasic(bd, g.phi)
+      const sp = planSplices(g.length, lbTop, requiredAnchorage(lbTop, g.asRequired, asEf, g.phi, false), g.phi)
+      const ancStart = g.edgeStart ? edgeTop(siblings[0], 'start', g.phi, g.asRequired, asEf) : undefined
+      const ancEnd = g.edgeEnd
+        ? edgeTop(siblings[siblings.length - 1], 'end', g.phi, g.asRequired, asEf)
+        : undefined
       const baseNote = g.through
         ? g.supports.length > 1
           ? `negativo corrido: atende ${g.supports.length} apoios (continuidade)`
@@ -388,6 +519,8 @@ export function runDetailing(
         legEnd: g.legEnd,
         splices: sp.pieces > 1 ? sp.pieces - 1 : undefined,
         spliceLap: sp.pieces > 1 ? sp.lap : undefined,
+        anchorStart: ancStart,
+        anchorEnd: ancEnd,
       }
     }
     const negLeft = negOf('negLeft')
@@ -499,10 +632,14 @@ export function runDetailing(
         lengthAuto: posLenAuto,
         manual: ovP ? true : undefined,
         pos: posPos,
-        legStart: legStart > 0 ? legStart : undefined,
-        legEnd: legEnd > 0 ? legEnd : undefined,
+        legStart: ancS.hookLength > 0 ? ancS.hookLength : undefined,
+        legEnd: ancE.hookLength > 0 ? ancE.hookLength : undefined,
         splices: spPos.pieces > 1 ? spPos.pieces - 1 : undefined,
         spliceLap: spPos.pieces > 1 ? spPos.lap : undefined,
+        x0: posX0,
+        x1: posX1,
+        anchorStart: ancS,
+        anchorEnd: ancE,
       },
       negLeft,
       negRight,
