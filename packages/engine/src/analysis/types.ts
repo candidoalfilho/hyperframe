@@ -805,6 +805,47 @@ export interface SoilInteractionResults {
   notes: string[]
 }
 
+/**
+ * Armadura negativa de um apoio da viga (issue #42). No apoio INTERNO a
+ * armadura é uma só para os dois vãos: o registro completo fica num dos lados
+ * e o outro lado leva uma referência (`shared`), que não entra no quadro de
+ * ferros nem no desenho — serve às verificações e ao editor.
+ */
+export interface BeamTopBar {
+  n: number
+  phi: number
+  /** comprimento de corte (desenvolvido, com ganchos), m */
+  length: number
+  lengthAuto?: number
+  manual?: boolean
+  /** barra prolongada pelo vão inteiro (continuidade) */
+  through?: boolean
+  pos?: number
+  /** perna do gancho, m (a maior das duas pontas) */
+  leg?: number
+  /** apoio de EXTREMIDADE: barra entra no vão e ancora no apoio com gancho
+   *  (embed NEG_EDGE_EMBED p/ dentro do apoio) — não cavalga simétrica */
+  edge?: boolean
+  cut?: { n: number; length: number; pos?: number; x0?: number; x1?: number }
+  /**
+   * início e fim do trecho reto, medidos do apoio ESQUERDO deste vão, m (pode
+   * ser negativo ou passar do vão: a barra entra nos vãos vizinhos). Ausentes
+   * em dados antigos: o desenho cai na regra simétrica.
+   */
+  x0?: number
+  x1?: number
+  /** pernas dos ganchos nas pontas inicial e final, m (0 = ponta reta) */
+  legStart?: number
+  legEnd?: number
+  /** emendas por traspasse quando a barra passa do comprimento comercial */
+  splices?: number
+  spliceLap?: number
+  /** referência: a barra é a da posição `pos`, detalhada em outro apoio/vão */
+  shared?: boolean
+  /** na referência: o lado de apoio que guarda o registro (e os ajustes) da barra */
+  home?: { spanIndex: number; slot: 'negLeft' | 'negRight' }
+}
+
 /** reações características na fundação por pilar (planta de cargas) */
 export interface FoundationLoadRow {
   columnId: string
@@ -884,32 +925,23 @@ export interface BeamDetailSpan {
     splices?: number
     spliceLap?: number
   }
-  negLeft: {
+  negLeft: BeamTopBar | null
+  negRight: BeamTopBar | null
+  /**
+   * porta-estribos (armadura de montagem) na face superior, no trecho que as
+   * negativas não cobrem. Construtiva: não entra em nenhuma verificação.
+   * null = a face superior já está coberta pelas negativas.
+   */
+  top?: {
     n: number
     phi: number
     length: number
     lengthAuto?: number
     manual?: boolean
-    /** barra prolongada pelo vão inteiro (continuidade) */
-    through?: boolean
     pos?: number
-    leg?: number
-    /** apoio de EXTREMIDADE: barra entra no vão e ancora no apoio com gancho
-     *  (embed NEG_EDGE_EMBED p/ dentro do apoio) — não cavalga simétrica */
-    edge?: boolean
-    cut?: { n: number; length: number; pos?: number }
-  } | null
-  negRight: {
-    n: number
-    phi: number
-    length: number
-    lengthAuto?: number
-    manual?: boolean
-    through?: boolean
-    pos?: number
-    leg?: number
-    edge?: boolean
-    cut?: { n: number; length: number; pos?: number }
+    /** início e fim da barra, medidos do apoio esquerdo do vão, m */
+    x0: number
+    x1: number
   } | null
   stirrup: {
     phi: number

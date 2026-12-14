@@ -1,6 +1,7 @@
 import {
   STAIR_DEFAULTS,
   TANK_DEFAULTS,
+  beamAxisPath,
   columnFootprint,
   columnHalfExtents,
   foundationShape,
@@ -177,10 +178,12 @@ export function buildBoxes(project: Project): BoxInstance[] {
     if (!plan) return
     for (const beam of plan.beams) {
       let cum = 0 // distância acumulada — BeamOpening.x é medido desde o 1º vértice
-      for (let s = 0; s + 1 < beam.path.length; s++) {
+      // eixo real da seção: o traçado, ou a paralela a ele na viga alinhada pela face
+      const axis = beamAxisPath(beam)
+      for (let s = 0; s + 1 < axis.length; s++) {
         const { bw, h } = beam.segmentSections?.[s] ?? beam.section
-        const a = beam.path[s]
-        const b = beam.path[s + 1]
+        const a = axis[s]
+        const b = axis[s + 1]
         const dx = b.x - a.x
         const dy = b.y - a.y
         const len = Math.hypot(dx, dy)

@@ -344,6 +344,8 @@ export interface HFState {
   addRetainingWallPath: (path: Vec2[]) => void
   updateRetainingWall: (id: string, patch: Partial<Omit<RetainingWall, 'id'>>) => void
   updateBeam: (id: string, patch: Partial<Omit<Beam, 'id'>>) => void
+  /** deslocamento do eixo de várias vigas de uma vez (alinhamento pela face do pilar) */
+  setBeamOffsets: (list: { id: string; offset: number }[]) => void
   /** tenta criar laje na face fechada de vigas que contém o ponto */
   addSlabAt: (point: Vec2) => 'ok' | 'no-face' | 'exists'
   updateSlab: (id: string, patch: Partial<Omit<Slab, 'id'>>) => void
@@ -576,6 +578,7 @@ export const useStore = create<HFState>()(
         rebarCats: {
           'viga-positiva': true,
           'viga-negativa': true,
+          'viga-montagem': true,
           'viga-estribo': true,
           'pilar-barra': true,
           'pilar-estribo': true,
@@ -1100,6 +1103,32 @@ export const useStore = create<HFState>()(
             ...pl,
             beams: pl.beams.map((b) => (b.id === id ? { ...b, ...patch } : b)),
           })),
+          dirty: true,
+          results: null,
+          analysisStatus: 'idle',
+        })
+      },
+      setBeamOffsets: (list) => {
+        if (list.length === 0) return
+        const s = get()
+        const byId = new Map(list.map((x) => [x.id, x.offset]))
+        set({
+          project: {
+            ...s.project,
+            plans: s.project.plans.map((pl) =>
+              pl.beams.some((b) => byId.has(b.id))
+                ? {
+                    ...pl,
+                    beams: pl.beams.map((b) => {
+                      if (!byId.has(b.id)) return b
+                      const off = byId.get(b.id)!
+                      const { offset: _old, ...rest } = b
+                      return Math.abs(off) < 5e-4 ? rest : { ...rest, offset: off }
+                    }),
+                  }
+                : pl,
+            ),
+          },
           dirty: true,
           results: null,
           analysisStatus: 'idle',

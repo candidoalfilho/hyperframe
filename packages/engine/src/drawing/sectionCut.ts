@@ -11,6 +11,7 @@ import type { Project, SectionRect, Vec2 } from '../model/types'
 import type { Drawing, DrawingPrimitive } from './types'
 import { columnHalfExtents } from '../model/columnSection'
 import { boundsOfPrimitives } from './formwork'
+import { beamAxisPath } from '../geometry/beamOutline'
 
 function cmTxt(m: number): string {
   const c = Math.round(m * 1000) / 10
@@ -155,9 +156,11 @@ export function buildSectionCutDrawing(project: Project, opts: SectionCutOptions
     const z = level.elevation
 
     for (const beam of plan.beams) {
-      for (let i = 0; i + 1 < beam.path.length; i++) {
-        const a = beam.path[i]
-        const b = beam.path[i + 1]
+      // eixo real da seção (viga alinhada pela face fica deslocada do traçado)
+      const axis = beamAxisPath(beam)
+      for (let i = 0; i + 1 < axis.length; i++) {
+        const a = axis[i]
+        const b = axis[i + 1]
         const sec: SectionRect = beam.segmentSections?.[i] ?? beam.section
         const ca = dir === 'x' ? a.x : a.y
         const cb = dir === 'x' ? b.x : b.y

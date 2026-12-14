@@ -4,7 +4,7 @@
  * apoio, com o nome num balão; hachura quando o apoio não é informado), barras
  * com GANCHOS desenhados
  * (pernas verticais) e rótulos "N{i} {n} φ {mm} C={cm}" casados com o quadro
- * de ferros, TODOS os estribos na distribuição real, corte da seção ao lado,
+ * de ferros, uma negativa por apoio e os porta-estribos, TODOS os estribos na distribuição real, corte da seção ao lado,
  * cotas dos vãos e QUADRO DE FERROS por posição (φ, quant., C unit./total, kg).
  *
  * Coordenadas em METROS, y para CIMA. Zero dependências e zero DOM.
@@ -220,9 +220,11 @@ export function buildBeamDetailDrawing(
       })
     }
 
-    // ---- negativas: 0,08 m abaixo do topo, cavalgando os apoios, com
-    //      pernas p/ baixo; no apoio interno os negativos dos dois vãos
-    //      coexistem → pequeno escalonamento vertical ----
+    // ---- negativas: 0,08 m abaixo do topo, UMA armadura por apoio, no
+    //      trecho reto que o detalhamento gravou (cada lado cortado pelo
+    //      diagrama do seu vão; a prolongada vai até o outro apoio), com as
+    //      pernas dos ganchos p/ baixo. A referência do outro lado do apoio
+    //      (`shared`) não é desenhada: a barra é a mesma.
     /** negativo com grupo escalonado opcional (barra mais curta logo abaixo) */
     const negDraw = (
       f: NonNullable<BeamDetailSpan['negLeft']>,
@@ -231,28 +233,33 @@ export function buildBeamDetailDrawing(
       yTxt: number,
       side: 'left' | 'right',
     ): void => {
+      if (f.shared) return
       const leg = f.leg ?? 0
-      const run = Math.max(f.length - 2 * leg, 0.1)
-      // apoio de EXTREMIDADE: a barra entra NEG_EDGE_EMBED no apoio e corre
-      // p/ dentro do vão (ancorada com gancho) — não cavalga simétrica
-      const span = (r: number): [number, number] => {
+      const legA = f.legStart ?? leg
+      const legB = f.legEnd ?? leg
+      const span = (len: number, bx0?: number, bx1?: number): [number, number] => {
+        if (bx0 !== undefined && bx1 !== undefined) return [x0 + bx0, x0 + bx1]
+        // dados sem a geometria gravada: apoio de EXTREMIDADE entra
+        // NEG_EDGE_EMBED no apoio e corre p/ o vão; apoio interno, simétrica
+        const r = Math.max(len - 2 * leg, 0.1)
         if (!f.edge) return [xc - r / 2, xc + r / 2]
         return side === 'left'
           ? [xc - NEG_EDGE_EMBED, xc - NEG_EDGE_EMBED + r]
           : [xc + NEG_EDGE_EMBED - r, xc + NEG_EDGE_EMBED]
       }
-      const [bx0, bx1] = span(run)
-      bar(bx0, bx1, yBar, leg, leg, -1, yBar - 0.08)
+      const [bx0, bx1] = span(f.length, f.x0, f.x1)
+      bar(bx0, bx1, yBar, legA, legB, -1, yBar - 0.08)
       let label = barLabel(f.n, f.phi, f.length, f.pos)
+      if (f.splices && f.spliceLap) label += ` (${f.splices} em. l0t=${Math.round(f.spliceLap * 100)})`
       if (f.cut) {
-        const runC = Math.max(f.cut.length - 2 * leg, 0.1)
-        const [cx0, cx1] = span(runC)
-        bar(cx0, cx1, yBar - 0.07, leg, leg, -1, yBar - 0.15)
+        const [cx0, cx1] = span(f.cut.length, f.cut.x0, f.cut.x1)
+        bar(cx0, cx1, yBar - 0.07, legA, legB, -1, yBar - 0.15)
         label += ` + ${barLabel(f.cut.n, f.phi, f.cut.length, f.cut.pos)}`
       }
       prims.push({
         kind: 'text',
-        x: xc,
+        // rótulo no meio da barra (sem sair da viga); sem geometria gravada, no apoio
+        x: f.x0 !== undefined ? Math.min(Math.max((bx0 + bx1) / 2, 0), totalL) : xc,
         y: yTxt,
         text: label,
         height: 0.12,
@@ -262,8 +269,26 @@ export function buildBeamDetailDrawing(
     }
     if (s.negLeft) negDraw(s.negLeft, x0, h - 0.08, h + 0.1, 'left')
     if (s.negRight) {
-      const shared = i + 1 < segs.length && segs[i + 1].s.negLeft !== null
-      negDraw(s.negRight, x1, shared ? h - 0.16 : h - 0.08, shared ? h + 0.3 : h + 0.1, 'right')
+      // só em dados antigos as negativas dos dois vãos coexistem no apoio
+      const next = segs[i + 1]?.s.negLeft
+      const both = !!next && !next.shared && !s.negRight.shared && s.negRight.x0 === undefined
+      negDraw(s.negRight, x1, both ? h - 0.16 : h - 0.08, both ? h + 0.3 : h + 0.1, 'right')
+    }
+
+    // ---- porta-estribos: barra reta de montagem no trecho sem negativas,
+    //      logo abaixo delas (traspassa com as negativas que encontra) ----
+    const tp = s.top
+    if (tp && tp.n > 0) {
+      bar(x0 + tp.x0, x0 + tp.x1, h - 0.13, 0, 0, -1, 0)
+      prims.push({
+        kind: 'text',
+        x: x0 + (tp.x0 + tp.x1) / 2,
+        y: h + 0.3,
+        text: barLabel(tp.n, tp.phi, tp.length, tp.pos),
+        height: 0.12,
+        layer: 'ARMADURA',
+        align: 'center',
+      })
     }
 
     // ---- estribos: distribuição REAL (todos os traços), trecho a trecho ----
@@ -393,15 +418,22 @@ export function buildBeamDetailDrawing(
     layer: 'ARMADURA',
     align: 'center',
   })
-  const negTop =
-    (sec.negLeft?.n ?? 0) >= (sec.negRight?.n ?? 0) ? sec.negLeft : sec.negRight
-  if (negTop && negTop.n > 0) {
-    barRow(negTop.n, negTop.phi, hS - (ins + (negTop.phi * k) / 2 + 0.01 * k))
+  // face superior no corte: as negativas do vão (a maior) ou, sem elas, os porta-estribos
+  const negBars = (f: BeamDetailSpan['negLeft']) => (f ? f.n + (f.cut?.n ?? 0) : 0)
+  const negTop = negBars(sec.negLeft) >= negBars(sec.negRight) ? sec.negLeft : sec.negRight
+  const topRow =
+    negTop && negBars(negTop) > 0
+      ? { n: negBars(negTop), phi: negTop.phi }
+      : sec.top && sec.top.n > 0
+        ? { n: sec.top.n, phi: sec.top.phi }
+        : null
+  if (topRow) {
+    barRow(topRow.n, topRow.phi, hS - (ins + (topRow.phi * k) / 2 + 0.01 * k))
     prims.push({
       kind: 'text',
       x: scx,
       y: hS + 0.1,
-      text: `${negTop.n} φ ${mmTxt(negTop.phi)}`,
+      text: `${topRow.n} φ ${mmTxt(topRow.phi)}`,
       height: 0.12,
       layer: 'ARMADURA',
       align: 'center',

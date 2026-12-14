@@ -15,6 +15,7 @@ import {
   type WallLoadCalc,
 } from '@hyperframe/engine'
 import { useStore } from '../store'
+import { outerFaceOffsets } from './BeamAlign'
 import {
   ALIGN_LABEL,
   ANCHOR_LABEL,
@@ -516,6 +517,43 @@ function AlignTools({ refs }: { refs: ElementRef[] }) {
   )
 }
 
+/** vigas da seleção: alinhar pela face de fora dos pilares, ou voltar ao eixo */
+function BeamFaceTools({ refs }: { refs: ElementRef[] }) {
+  const project = useStore((s) => s.project)
+  const setBeamOffsets = useStore((s) => s.setBeamOffsets)
+  const ids = refs.filter((r) => r.kind === 'beam').map((r) => r.id)
+  if (ids.length === 0) return null
+  const outer = outerFaceOffsets(project, ids)
+  return (
+    <div className="field" data-testid="beam-face-tools">
+      <label className="label">
+        {ids.length === 1 ? 'A viga' : `As ${ids.length} vigas`} — alinhar pela face do pilar
+      </label>
+      <div className="field-row">
+        <button
+          className="btn"
+          disabled={outer.length === 0}
+          title="Encosta a face de fora de cada viga (a oposta ao centro da planta) na face dos pilares"
+          onClick={() => setBeamOffsets(outer)}
+        >
+          Face externa
+        </button>
+        <button
+          className="btn"
+          title="Vigas centradas no traçado"
+          onClick={() => setBeamOffsets(ids.map((id) => ({ id, offset: 0 })))}
+        >
+          Pelo eixo
+        </button>
+      </div>
+      <div className="faint" style={{ fontSize: 11, lineHeight: 1.5, marginTop: 4 }}>
+        Para as vigas do contorno. O traçado e as ligações não mudam; cada viga também pode ser
+        alinhada sozinha, no painel dela.
+      </div>
+    </div>
+  )
+}
+
 export function MultiInspector({ refs }: { refs: ElementRef[] }) {
   const moveElements = useStore((s) => s.moveElements)
   const rotateColumns = useStore((s) => s.rotateColumns)
@@ -562,6 +600,8 @@ export function MultiInspector({ refs }: { refs: ElementRef[] }) {
       </div>
 
       <AlignTools refs={refs} />
+
+      <BeamFaceTools refs={refs} />
 
       <AutoDimTools refs={refs} />
 

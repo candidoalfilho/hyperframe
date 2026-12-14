@@ -868,6 +868,50 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.70 — Issue #42: barras superiores até o pilar, porta-estribos e viga pela face do pilar
+
+> Marcar "até o outro apoio" mudava o comprimento da barra, mas o desenho a
+> mantinha centrada no apoio de origem — ela não chegava ao pilar. E a viga só
+> podia ser lançada pelo eixo. As duas coisas mudaram.
+
+**Armadura superior das vigas**
+- [x] **Uma negativa por apoio**: no apoio interno a barra é uma só, cavalgando
+  o pilar, com a maior armadura dos dois lados; cada lado é cortado pelo
+  diagrama do seu vão (momento nulo + al + lb,nec — NBR 6118 §18.3.2.4 e
+  §9.4.2.5). Antes o programa lançava a negativa do vão da esquerda E a do vão
+  da direita sobre o mesmo apoio — **aço em dobro**; o peso das vigas contínuas
+  diminui
+- [x] **"Até o outro apoio" leva a barra ao pilar**: ela corre o vão inteiro e
+  ancora lá. Na ponta da viga entra 10 cm no apoio, dobra em gancho e
+  **substitui a negativa de extremidade**; se a barra do apoio vizinho também
+  for prolongada, as duas viram **uma barra só** (corrida de pilar a pilar)
+- [x] **Porta-estribos** (armadura de montagem): 2 barras no trecho sem
+  negativas, com traspasse construtivo de 20 cm e bitola nunca menor que a do
+  estribo; não entram no cálculo. Editáveis (quantidade, bitola, comprimento)
+  na linha nova do editor; categoria própria no 3D e no quadro de ferros
+- [x] Editor de armaduras: o lado do apoio que usa a barra do outro vão mostra
+  de qual barra se trata (posição N, vão e lado); o campo **C** aparece sempre
+  com o valor calculado, aceita digitação e tem o botão ↺ para voltar
+- [x] Desenho da viga, quadro de ferros, quantitativos e 3D seguem a barra
+  real (início, fim e ganchos), sem posição repetida
+
+**Viga alinhada pela face do pilar**
+- [x] **Alinhamento com os pilares** no painel da viga: Face de um lado · Eixo ·
+  Face do outro, ou o deslocamento em cm. O traçado e as ligações não mudam; só
+  a seção se desloca
+- [x] Várias vigas selecionadas: **Face externa** encosta cada uma na face de
+  fora dos pilares (vigas de divisa e de baldrame)
+- [x] A **análise considera a excentricidade**: a viga deslocada fica presa ao
+  nó do pilar por braço rígido (§14.6.2.1) e a reação gera momento no pilar
+- [x] Planta, planta de forma, cortes e 3D desenham a viga na posição real; o
+  painel mostra quanto a viga passa da face de cada pilar
+
+**Fora desta versão**
+- [ ] Emenda das barras corridas escolhida pelo usuário (hoje: automática acima
+  de 12 m)
+- [ ] Alinhar pela face já no lançamento (hoje: lança pelo eixo e alinha depois)
+- [ ] Laje acompanhar a face deslocada da viga (a borda continua no traçado)
+
 ## v0.2.68 — Issue #38: estribos das vigas com passo uniforme ou variável por faixas
 
 > O programa adotava um passo de estribo só por vão, o da seção mais

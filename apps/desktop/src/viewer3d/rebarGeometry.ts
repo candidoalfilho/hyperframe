@@ -10,6 +10,7 @@ import type { RebarCategory, RebarGroup3D } from '@hyperframe/engine'
 export const REBAR_COLOR: Record<RebarCategory, string> = {
   'viga-positiva': '#f59e0b',
   'viga-negativa': '#3b82f6',
+  'viga-montagem': '#06b6d4',
   'viga-estribo': '#22c55e',
   'pilar-barra': '#ef4444',
   'pilar-estribo': '#a855f7',

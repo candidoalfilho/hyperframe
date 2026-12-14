@@ -469,4 +469,20 @@ export {
   type RebarGroup3D,
 } from './design/rebar3d'
 export { estimatedBuiltArea, runFireCheck } from './design/fireRun'
-export { beamPlanOutlines, type OutlineSeg } from './geometry/beamOutline'
+export { beamAxisPath, beamPlanOutlines, type OutlineSeg } from './geometry/beamOutline'
+export {
+  beamFaceOffset,
+  beamOuterSide,
+  beamOverhangs,
+  beamSideLabel,
+  type BeamAlignSide,
+  type BeamFaceAlign,
+} from './model/beamAlign'
+export {
+  planHangers,
+  planTopBars,
+  supportStations,
+  type HangerPlan,
+  type TopBarGroup,
+  type TopSpanInput,
+} from './design/topBars'

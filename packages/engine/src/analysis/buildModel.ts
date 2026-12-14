@@ -354,14 +354,25 @@ export function buildAnalysisModel(project: Project): {
             ea = pa
             eb = pb
           }
+          // viga com o eixo deslocado do traçado (alinhada pela face do pilar,
+          // issue #42): a barra corre no eixo REAL da seção, paralela ao
+          // traçado, presa aos nós por braços rígidos — a reação entra no pilar
+          // com a excentricidade verdadeira. Os nós ficam na linha de
+          // lançamento, e as ligações com as outras vigas e lajes não mudam.
+          const off = beam.offset ?? 0
+          if (armOk && Math.abs(off) > TOL) {
+            ea = { x: ea.x - uy * off, y: ea.y + ux * off }
+            eb = { x: eb.x - uy * off, y: eb.y + ux * off }
+          }
           for (const [c, g, e] of [
             [ca, ga, ea],
             [cb, gb, eb],
           ] as const) {
             if (!c) continue
             if (dist(c.pos, g) > TOL * 2) nCaptured++
-            // excentricidade transversal: distância do centro do pilar ao eixo da viga
-            const ecc = Math.abs((c.pos.x - a.x) * uy - (c.pos.y - a.y) * ux)
+            // excentricidade transversal: distância do centro do pilar ao eixo
+            // real da viga (o traçado, mais o deslocamento do eixo, à esquerda)
+            const ecc = Math.abs((c.pos.x - a.x) * uy - (c.pos.y - a.y) * ux + off)
             const key = `${beam.name}–${c.name}`
             if (ecc > TOL * 2) {
               if (armOk) eccentric.set(key, Math.max(eccentric.get(key) ?? 0, ecc))
