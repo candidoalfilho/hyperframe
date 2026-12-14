@@ -2,8 +2,12 @@ import {
   STAIR_DEFAULTS,
   TANK_DEFAULTS,
   beamAxisPath,
+  columnAxisInfo,
   columnFootprint,
+  columnFrame,
+  columnFramePoint,
   columnHalfExtents,
+  columnSectionInfo,
   foundationShape,
   pointInPolygon,
   retainingWallLevelIds,
@@ -43,6 +47,12 @@ export interface BoxInstance {
   webHoles?: { x: number; y: number; w: number; h: number }[]
   /** consolo: perfil trapezoidal (raiz cheia, ponta tipH) extrudado na largura */
   wedge?: { tipH: number }
+  /**
+   * pilar inclinado (issue #37): tramo com a seção perpendicular ao eixo real.
+   * `section` é o contorno da seção (para as tampas); `bottom` e `top` são os
+   * mesmos pontos no espaço, já em coordenadas three.js, [x, y, z] em sequência.
+   */
+  skew?: { section: Vec2[]; bottom: number[]; top: number[] }
 }
 
 export interface SlabInstance {
@@ -71,6 +81,43 @@ export function buildBoxes(project: Project): BoxInstance[] {
     const isL = col.section.shape === 'L'
     // L: contorno absoluto em planta p/ extrusão
     const footprint = isL ? columnFootprint(col) : null
+    // pilar inclinado (issue #37): um sólido por tramo ao longo do eixo real,
+    // com a seção perpendicular ao eixo (o mesmo referencial das armaduras)
+    const axis = columnAxisInfo(col, project.levels)
+    if (axis.inclined) {
+      const frame = columnFrame(col, project.levels)
+      const info = columnSectionInfo(col.section)
+      const section: Vec2[] = isCircle
+        ? Array.from({ length: 24 }, (_, k) => ({
+            x: (info.bu / 2) * Math.cos((2 * Math.PI * k) / 24),
+            y: (info.bu / 2) * Math.sin((2 * Math.PI * k) / 24),
+          }))
+        : info.polygon
+      const ringAt = (s: number): number[] =>
+        section.flatMap((q) => {
+          const [x, y, z] = columnFramePoint(frame, q, s)
+          return [x, z, -y]
+        })
+      for (let i = i0; i < i1; i++) {
+        const zBot = project.levels[i].elevation
+        const zTop = project.levels[i + 1].elevation
+        if (zTop - zBot <= 1e-6) continue
+        const s0 = (zBot - axis.zBase) * axis.lengthFactor
+        const s1 = (zTop - axis.zBase) * axis.lengthFactor
+        const mid = columnFramePoint(frame, { x: 0, y: 0 }, (s0 + s1) / 2)
+        boxes.push({
+          key: `col:${col.id}:${i}`,
+          kind: 'column',
+          id: col.id,
+          levels: [i, i + 1],
+          position: [mid[0], mid[2], -mid[1]],
+          rotationY: 0,
+          size: [hx * 2, zTop - zBot, hy * 2],
+          skew: { section, bottom: ringAt(s0), top: ringAt(s1) },
+        })
+      }
+      continue
+    }
     for (let i = i0; i < i1; i++) {
       const zBot = project.levels[i].elevation
       const zTop = project.levels[i + 1].elevation

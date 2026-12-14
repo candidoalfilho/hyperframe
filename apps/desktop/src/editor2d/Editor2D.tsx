@@ -20,6 +20,9 @@ import {
   type Vec2,
   beamPlanOutlines,
   columnFootprint,
+  columnIsInclined,
+  columnTopPos,
+  columnsAtLevel,
   retainingWallLevelIds,
 } from '@hyperframe/engine'
 import { selectedRefs, useActivePlan, useStore, type AiGhost } from '../store'
@@ -214,7 +217,20 @@ interface DragState {
 export default function Editor2D() {
   // ---- store ----
   const grid = useStore((s) => s.project.grid)
-  const columns = useStore((s) => s.project.columns)
+  // pilar inclinado (issue #37): na planta ele aparece onde o eixo cruza o
+  // nível ativo. Sem inclinado, `columns` é a própria lista do projeto.
+  const baseColumns = useStore((s) => s.project.columns)
+  const projectLevels = useStore((s) => s.project.levels)
+  const viewLevelId = useStore((s) => s.activeLevelId)
+  const columns = useMemo(
+    () => columnsAtLevel({ columns: baseColumns, levels: projectLevels }, viewLevelId),
+    [baseColumns, projectLevels, viewLevelId],
+  )
+  const columnLeans = useMemo(
+    () =>
+      baseColumns.filter(columnIsInclined).map((c) => ({ id: c.id, base: c.pos, top: columnTopPos(c) })),
+    [baseColumns],
+  )
   const underlay = useStore((s) => s.project.underlay ?? null)
   const dimStyleRaw = useStore((s) => s.project.dimStyle)
   const dimStyle = useMemo(() => dimStyleOf({ dimStyle: dimStyleRaw }), [dimStyleRaw])
@@ -1447,10 +1463,11 @@ export default function Editor2D() {
             />
           )}
           {isLowestLevel && foundations && (
-            <FoundationsLayer items={foundations} columns={columns} k={vp.k} />
+            <FoundationsLayer items={foundations} columns={baseColumns} k={vp.k} />
           )}
           <ColumnsLayer
             columns={columns}
+            leans={columnLeans}
             k={vp.k}
             showNames={display.showNames}
             selectedId={selColumn}

@@ -149,6 +149,21 @@ export default function Building() {
             />
           )
         }
+        if (b.skew) {
+          return (
+            <SkewMesh
+              key={b.key}
+              box={b}
+              paint={paint}
+              opacity={opacity}
+              solid={solid}
+              faded={faded}
+              onClick={faded ? undefined : handleClick(b.kind, b.id)}
+              onPointerOver={faded ? undefined : handleOver(b.kind, b.id)}
+              onPointerOut={faded ? undefined : handleOut(b.kind, b.id)}
+            />
+          )
+        }
         if (b.prism) {
           return (
             <PrismMesh
@@ -338,6 +353,70 @@ interface PrismMeshProps {
   onClick?: (e: ThreeEvent<MouseEvent>) => void
   onPointerOver?: (e: ThreeEvent<PointerEvent>) => void
   onPointerOut?: (e: ThreeEvent<PointerEvent>) => void
+}
+
+/**
+ * Sólido entre dois contornos iguais no espaço (tramo de pilar inclinado,
+ * issue #37): faces laterais ligando os pontos correspondentes e as duas
+ * tampas trianguladas pelo contorno da seção (serve para o L, que não é convexo).
+ */
+export function skewGeometry(skew: NonNullable<BoxInstance['skew']>): THREE.BufferGeometry {
+  const n = skew.section.length
+  const pos: number[] = []
+  const tri = (a: number[], b: number[], c: number[]) => pos.push(...a, ...b, ...c)
+  const pt = (ring: number[], i: number) => [ring[i * 3], ring[i * 3 + 1], ring[i * 3 + 2]]
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n
+    const a = pt(skew.bottom, i)
+    const b = pt(skew.bottom, j)
+    const c = pt(skew.top, j)
+    const d = pt(skew.top, i)
+    tri(a, b, c)
+    tri(a, c, d)
+  }
+  const faces = THREE.ShapeUtils.triangulateShape(
+    skew.section.map((q) => new THREE.Vector2(q.x, q.y)),
+    [],
+  )
+  for (const [i, j, k] of faces) {
+    tri(pt(skew.bottom, i), pt(skew.bottom, k), pt(skew.bottom, j))
+    tri(pt(skew.top, i), pt(skew.top, j), pt(skew.top, k))
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.computeVertexNormals()
+  return g
+}
+
+function SkewMesh({ box, paint, opacity, solid, faded, onClick, onPointerOver, onPointerOut }: PrismMeshProps) {
+  const geometry = useMemo(() => skewGeometry(box.skew!), [box.skew])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return (
+    <mesh
+      geometry={geometry}
+      castShadow={solid}
+      receiveShadow
+      userData={{ kind: box.kind, id: box.id }}
+      raycast={faded ? NO_RAYCAST : DEFAULT_RAYCAST}
+      onClick={onClick}
+      onPointerOver={onPointerOver}
+      onPointerOut={onPointerOut}
+    >
+      <meshStandardMaterial
+        key={solid ? 'solido' : 'fantasma'}
+        color={paint.color}
+        roughness={0.9}
+        metalness={0.05}
+        transparent={!solid}
+        opacity={opacity}
+        depthWrite={solid}
+        emissive={paint.emissive}
+        emissiveIntensity={paint.emissiveIntensity}
+        side={THREE.DoubleSide}
+      />
+      {solid && <Edges threshold={20} color={EDGE_COLOR} />}
+    </mesh>
+  )
 }
 
 /** pilar de seção em L: extrusão vertical do contorno em planta */

@@ -1,3 +1,4 @@
+import { columnAxisInfo } from '../model/columnAxis'
 import type { Project } from '../model/types'
 import type {
   AnalysisModel,
@@ -71,6 +72,9 @@ export function runColumnDesign(
     }
     const raw: RawDemand[] = []
     let ndMax = 0
+    // pilar inclinado: Nd (compressão +) na base e no topo de cada tramo, por combinação
+    const axis = columnAxisInfo(col, project.levels)
+    const nEnds = new Map<string, Map<number, { n0: number; nL: number }>>()
 
     for (const mi of memberIds) {
       const member = model.members[mi]
@@ -94,6 +98,11 @@ export function runColumnDesign(
           mzL += factor * d.Mz[last]
           my0 += factor * d.My[0]
           myL += factor * d.My[last]
+        }
+        if (axis.inclined && member.ref.spanIndex >= 0) {
+          const byTramo = nEnds.get(combo.label) ?? new Map<number, { n0: number; nL: number }>()
+          byTramo.set(member.ref.spanIndex, { n0: -n0, nL: -nL })
+          nEnds.set(combo.label, byTramo)
         }
         const nd = Math.max(-n0, -nL, 0) // compressão +
         if (nd < 1e-6) continue
@@ -183,6 +192,67 @@ export function runColumnDesign(
       notes.push('λ > 90 — o pilar exige método rigoroso de 2ª ordem (fora do escopo v0.2).')
     }
 
+    // ---- pilar inclinado (issue #37): empuxo horizontal nos níveis ----
+    // A normal corre pelo eixo inclinado. Onde ela muda de valor (o pavimento
+    // descarrega no pilar) ou termina (base, topo), sobra a componente
+    // horizontal ΔN·sen θ, que o pavimento (laje e vigas, como tirante ou
+    // escora) ou a fundação têm de equilibrar. O pórtico já a considera — o
+    // diafragma a leva aos demais pilares; aqui ela é mostrada para o
+    // engenheiro conferir a ligação. Tirante: As = Hd/fyd (tração simples).
+    let inclination: ColumnDesignResult['inclination']
+    if (axis.inclined) {
+      const sin = axis.run / axis.length
+      const levelsSorted = [...project.levels].sort((a, b) => a.elevation - b.elevation)
+      const kBase = Math.max(levelsSorted.findIndex((l) => l.id === col.baseLevelId), 0)
+      const nTramos = Math.max(...[...nEnds.values()].flatMap((m) => [...m.keys()]), -1) + 1
+      const thrusts: NonNullable<ColumnDesignResult['inclination']>['thrusts'] = []
+      for (let k = 0; k <= nTramos; k++) {
+        // nível k: topo do tramo k−1 e base do tramo k
+        let best: { dN: number; combo: string } | null = null
+        for (const [label, byTramo] of nEnds) {
+          const below = k > 0 ? (byTramo.get(k - 1)?.nL ?? 0) : 0
+          const above = k < nTramos ? (byTramo.get(k)?.n0 ?? 0) : 0
+          // o que o nível entrega ao pilar: normal que desce menos a que chega de cima
+          const dN = k === 0 ? above : below - above
+          if (!best || Math.abs(dN) > Math.abs(best.dN)) best = { dN, combo: label }
+        }
+        if (!best || Math.abs(best.dN) < 0.05) continue
+        const lv = levelsSorted[kBase + k]
+        const hd = Math.abs(best.dN) * sin
+        thrusts.push({
+          levelIndex: kBase + k,
+          levelName: lv?.name ?? '?',
+          where: k === 0 ? 'base' : k === nTramos ? 'topo' : 'pavimento',
+          dNd: best.dN,
+          hd,
+          // compressão que nasce no nível empurra o pavimento para o lado do
+          // topo; na base a reação empurra a fundação para o lado oposto
+          sense: (k === 0 ? -1 : 1) * (best.dN >= 0 ? 1 : -1) === 1 ? 1 : -1,
+          asTie: hd / fydV,
+          combo: best.combo,
+        })
+      }
+      inclination = {
+        angleDeg: axis.angleDeg,
+        run: axis.run,
+        dirDeg: (Math.atan2(col.topOffset!.y, col.topOffset!.x) * 180) / Math.PI,
+        length: axis.length,
+        thrusts,
+      }
+      const worst = thrusts.filter((t) => t.where !== 'base').sort((a, b) => b.hd - a.hd)[0]
+      const f1 = (v: number) => v.toFixed(1).replace('.', ',')
+      const atBase = thrusts.find((t) => t.where === 'base')
+      notes.push(
+        `Pilar inclinado ${f1(axis.angleDeg)}° com a vertical (comprimento real ${axis.length.toFixed(2).replace('.', ',')} m): esforços, esbeltez e armadura nos eixos da barra inclinada.` +
+          (worst
+            ? ` Empuxo horizontal de até ${f1(worst.hd)} kN no nível ${worst.levelName} (ΔNd·sen θ) — o pavimento precisa equilibrá-lo; como tirante isolado pediria As = Hd/fyd = ${(worst.asTie * 1e4).toFixed(2).replace('.', ',')} cm².`
+            : '') +
+          (atBase
+            ? ` Na base, a fundação recebe ${f1(atBase.hd)} kN na horizontal — confira a sapata ou o bloco (essa força não entra no dimensionamento deles).`
+            : ''),
+      )
+    }
+
     let status: ColumnDesignResult['status'] = 'ok'
     if (!design.ok || (wall && !wall.ok)) status = 'falha'
     else if (
@@ -218,6 +288,7 @@ export function runColumnDesign(
       governing: design.governing,
       status,
       notes,
+      ...(inclination ? { inclination } : {}),
       check: { sec, demands, asMin: Math.max(asMin, wall?.asTotal ?? 0) },
       wall: wall
         ? {

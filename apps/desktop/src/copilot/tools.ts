@@ -239,7 +239,7 @@ function listElements(planName?: string): string {
   lines.push(
     `Pilares (${p.columns.length}): ` +
       p.columns
-        .map((c) => `${c.name} (${fmt2(c.pos.x)};${fmt2(c.pos.y)}) ${columnSectionLabel(c.section)} rot ${c.rotationDeg}°`)
+        .map((c) => `${c.name} (${fmt2(c.pos.x)};${fmt2(c.pos.y)}) ${columnSectionLabel(c.section)} rot ${c.rotationDeg}°${c.topOffset ? ` inclinado, topo deslocado (${fmt2(c.topOffset.x)};${fmt2(c.topOffset.y)}) da base` : ''}`)
         .join(' · '),
   )
   if (!plan) return lines.join('\n')
@@ -614,7 +614,7 @@ export function describeElementsByName(names: string[]): string {
     const col = findByName(p.columns, nm)
     if (col) {
       lines.push(
-        `${col.name}: pilar ${columnSectionLabel(col.section)} rot ${col.rotationDeg}° em (${fmt2(col.pos.x)};${fmt2(col.pos.y)})`,
+        `${col.name}: pilar ${columnSectionLabel(col.section)} rot ${col.rotationDeg}° em (${fmt2(col.pos.x)};${fmt2(col.pos.y)})${col.topOffset ? ` — inclinado: base nesse ponto, topo deslocado (${fmt2(col.topOffset.x)};${fmt2(col.topOffset.y)})` : ''}`,
       )
       continue
     }

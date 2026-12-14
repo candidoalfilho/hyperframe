@@ -7,6 +7,7 @@
  * Coordenadas em METROS (horizontal = outra coordenada em planta; vertical = z).
  */
 
+import { columnIsInclined, columnTopPos } from '../model/columnAxis'
 import type { Project, SectionRect, Vec2 } from '../model/types'
 import type { Drawing, DrawingPrimitive } from './types'
 import { columnHalfExtents } from '../model/columnSection'
@@ -64,7 +65,10 @@ export function buildSectionCutDrawing(project: Project, opts: SectionCutOptions
     if (v < hMin) hMin = v
     if (v > hMax) hMax = v
   }
-  for (const c of project.columns) addH(dir === 'x' ? c.pos.y : c.pos.x)
+  for (const c of project.columns) {
+    addH(dir === 'x' ? c.pos.y : c.pos.x)
+    if (columnIsInclined(c)) addH(dir === 'x' ? columnTopPos(c).y : columnTopPos(c).x)
+  }
   for (const plan of project.plans) {
     for (const b of plan.beams) for (const p of b.path) addH(dir === 'x' ? p.y : p.x)
   }
@@ -120,8 +124,13 @@ export function buildSectionCutDrawing(project: Project, opts: SectionCutOptions
     const cAxis = dir === 'x' ? col.pos.x : col.pos.y
     const { dx, dy } = columnHalfExtents(col)
     const halfAlongCut = dir === 'x' ? dx : dy
-    if (Math.abs(cAxis - pos) > halfAlongCut + 1e-6) continue
+    // pilar inclinado (issue #37): entra no corte se a base OU o topo estão
+    // no plano, e é desenhado com a inclinação que tem na vista
+    const top = columnTopPos(col)
+    const tAxis = dir === 'x' ? top.x : top.y
+    if (Math.abs(cAxis - pos) > halfAlongCut + 1e-6 && Math.abs(tAxis - pos) > halfAlongCut + 1e-6) continue
     const cH = dir === 'x' ? col.pos.y : col.pos.x
+    const cHTop = dir === 'x' ? top.y : top.x
     const halfH = dir === 'x' ? dy : dx
     const zBase = levels[levelIndexById.get(col.baseLevelId) ?? 0]?.elevation ?? 0
     const zTop = levels[levelIndexById.get(col.topLevelId) ?? levels.length - 1]?.elevation ?? zMax
@@ -131,8 +140,8 @@ export function buildSectionCutDrawing(project: Project, opts: SectionCutOptions
       points: [
         { x: cH - halfH, y: zBase },
         { x: cH + halfH, y: zBase },
-        { x: cH + halfH, y: zTop },
-        { x: cH - halfH, y: zTop },
+        { x: cHTop + halfH, y: zTop },
+        { x: cHTop - halfH, y: zTop },
       ],
       closed: true,
       layer: 'PILARES',

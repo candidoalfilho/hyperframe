@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { columnFootprint, columnHalfExtents, columnSectionLabel, type Column } from '@hyperframe/engine'
+import { columnFootprint, columnHalfExtents, columnSectionLabel, type Column, type Vec2 } from '@hyperframe/engine'
 
 interface Props {
   columns: Column[]
@@ -7,13 +7,35 @@ interface Props {
   showNames: boolean
   selectedId: string | null
   hoveredId: string | null
+  /**
+   * pilares inclinados (issue #37): projeção do eixo em planta, da base ao
+   * topo. A seção é desenhada onde o eixo cruza o nível ativo (`columns`).
+   */
+  leans?: { id: string; base: Vec2; top: Vec2 }[]
 }
 
 /** pilares: seção real (retângulo, círculo ou L) centrada no centróide */
-export default memo(function ColumnsLayer({ columns, k, showNames, selectedId, hoveredId }: Props) {
+export default memo(function ColumnsLayer({ columns, k, showNames, selectedId, hoveredId, leans }: Props) {
   const withLabel = showNames && k >= 12
   return (
     <g>
+      {leans?.map((l) => (
+        <g key={`lean-${l.id}`} data-testid="column-lean" pointerEvents="none">
+          <line
+            x1={l.base.x * k}
+            y1={-l.base.y * k}
+            x2={l.top.x * k}
+            y2={-l.top.y * k}
+            stroke={l.id === selectedId ? 'var(--sel)' : 'var(--el-column-stroke)'}
+            strokeWidth={1.2}
+            strokeDasharray="5 3"
+            opacity={0.85}
+          />
+          {/* base: círculo vazado; topo: ponto cheio */}
+          <circle cx={l.base.x * k} cy={-l.base.y * k} r={3.5} fill="var(--bg)" stroke="var(--el-column-stroke)" strokeWidth={1.2} />
+          <circle cx={l.top.x * k} cy={-l.top.y * k} r={2.6} fill="var(--el-column-stroke)" />
+        </g>
+      ))}
       {columns.map((c) => {
         const sel = c.id === selectedId
         const hov = c.id === hoveredId && !sel

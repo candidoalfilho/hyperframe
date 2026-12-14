@@ -1,3 +1,4 @@
+import { columnAxisInfo } from '../model/columnAxis'
 import type { BarAnchorage, Project, RebarOverride } from '../model/types'
 import type {
   BarEndAnchorage,
@@ -709,7 +710,11 @@ export function runDetailing(
         stirrupPerim += Math.hypot(q.x - inset[i].x, q.y - inset[i].y)
       }
     }
-    for (const hs of storyHeights) {
+    // pilar inclinado (issue #37): barras e estribos seguem o comprimento
+    // REAL do tramo (altura ÷ cos θ); os estribos são perpendiculares ao eixo
+    const axis = columnAxisInfo(col, project.levels)
+    const storyLengths = axis.inclined ? storyHeights.map((h) => h * axis.lengthFactor) : storyHeights
+    for (const hs of storyLengths) {
       pushItem(el, cd.columnId, barsPhi, barsN, round5(hs + lap), el, 1, ov?.n || ov?.phi ? 'ajuste manual do engenheiro' : undefined)
       const jl = joint ? Math.min(joint.length, hs / 2) : 0
       // sem trecho junto aos nós a contagem é a de sempre (altura / passo)
@@ -750,6 +755,7 @@ export function runDetailing(
       ...(joint ? { jointLength: joint.length, jointSpacing: joint.spacing } : {}),
       manual: ov ? true : undefined,
       storyHeights,
+      ...(axis.inclined ? { storyLengths, inclinationDeg: axis.angleDeg } : {}),
       lapLength: lap,
     })
   }

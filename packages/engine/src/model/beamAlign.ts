@@ -12,6 +12,7 @@
  * pilares que ela cruza. Unidades em metros.
  */
 
+import { projectAtPlan } from './columnAxis'
 import type { Beam, Column, Project, Vec2 } from './types'
 import { columnHalfExtents } from './columnSection'
 
@@ -35,7 +36,8 @@ function columnsOfPlan(project: Pick<Project, 'levels' | 'columns'>, planId: str
   const idx = new Map(sorted.map((l, i) => [l.id, i]))
   const used = sorted.map((l, i) => (l.planId === planId ? i : -1)).filter((i) => i >= 0)
   if (used.length === 0) return project.columns
-  return project.columns.filter((c) => {
+  // pilar inclinado (issue #37): na posição do nível de referência da planta
+  return projectAtPlan(project, planId).columns.filter((c) => {
     const ib = idx.get(c.baseLevelId) ?? 0
     const it = idx.get(c.topLevelId) ?? sorted.length - 1
     return used.some((i) => i >= ib && i <= it)

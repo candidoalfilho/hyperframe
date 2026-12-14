@@ -868,6 +868,69 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.76 — Issue #37 (fatia 1): pilares inclinados
+
+> Pedido do Eng. Carlos (prioridade 2 da #32): pilares inclinados, comuns em
+> fachadas, balanços e soluções arquitetônicas diferenciadas. Esta fatia entrega
+> o pilar; a viga inclinada fica para a próxima.
+
+- [x] **Modelagem**: o pilar ganha o campo "Topo deslocado Δx · Δy" no
+  inspetor — quanto o topo sai da vertical da base. O eixo é uma reta da base
+  ao topo; zero nos dois devolve o pilar à vertical e projetos antigos abrem
+  iguais. O inspetor mostra o ângulo com a vertical, o comprimento real e onde
+  o pilar cruza o nível ativo
+- [x] **Inclinação por tramo** com pilares empilhados: num nível em que um
+  pilar morre, a ferramenta Pilar sobre o topo dele cria o pilar de cima, que
+  nasce ali. Pilares que só se encontram num nível deixam de ser acusados como
+  sobrepostos
+- [x] **Planta**: a seção aparece onde o eixo cruza o nível ativo, com a
+  projeção do eixo tracejada da base (círculo vazado) ao topo (ponto cheio).
+  Mover, copiar, girar, alinhar, distribuir e as cotas temporárias trabalham
+  com o que está na tela e levam o eixo inteiro; girar gira também o
+  deslocamento do topo. Vigas e lajes que chegam no pilar acompanham
+- [x] **Análise**: barra do pórtico pelo eixo real (o solver já era espacial),
+  com os eixos locais da seção perpendiculares ao eixo; peso próprio pelo
+  comprimento real, decomposto nos eixos da barra; lajes, apoios de vão,
+  consolos, punção e grelha usam a posição do pilar em cada nível
+- [x] **Dimensionamento**: flexo-compressão oblíqua com os esforços nos eixos
+  da barra inclinada e esbeltez pelo comprimento real
+- [x] **Empuxo horizontal**: em cada nível, Hd = |ΔNd|·sen θ (ΔNd = variação
+  da normal de cálculo no nível; na base e no topo, a própria normal), o
+  sentido e a armadura de tirante equivalente As = Hd/fyd. Aparece na nota do
+  pilar, numa tabela da aba Pilares e na seção 8.1 do memorial
+- [x] **Detalhamento**: barras e estribos pelo comprimento real; estribos
+  perpendiculares ao eixo; quadro de ferros e quantitativos acompanham
+- [x] **Desenhos**: planta de forma com a projeção e o ângulo no rótulo (e
+  rótulos de pilares empilhados sem sobrepor), corte com o pilar inclinado,
+  elevação rebatida com a nota do ângulo e os comprimentos reais
+- [x] **3D**: sólido ao longo do eixo com a seção perpendicular a ele (retangular,
+  circular e L) e armaduras no mesmo referencial
+- [x] **Avisos de consistência**: pilar inclinado que atravessa vários níveis
+  com a mesma planta (cruza cada um num ponto diferente) e inclinação acima de
+  45° com a vertical
+- [x] **Testes**: 24 no motor e 11 no app; total 1304. Roteiro de navegador
+  com cliques reais no edifício de exemplo (inclinar o P1, arrastar, desfazer,
+  empilhar, analisar, pranchas, 3D): 30 verificações, 0 erros de console
+
+**Fica de fora desta fatia (continua na #37):**
+
+- [ ] Viga inclinada (extremidades em cotas diferentes)
+- [ ] Dimensionar o tirante ou a viga de equilíbrio do pavimento para o empuxo
+  — hoje o programa informa Hd e a armadura equivalente; a análise distribui a
+  força pelo diafragma rígido
+- [ ] Fundação com força horizontal: a sapata e o bloco continuam
+  dimensionados só para N e M; a nota do pilar avisa o valor
+- [ ] Pilar inclinado com eixo curvo ou quebrado dentro do mesmo pilar (use
+  pilares empilhados)
+- [ ] Planta compartilhada por vários níveis atravessados pelo mesmo pilar
+  inclinado: a planta mostra a posição do nível ativo, mas as vigas da planta
+  só o encontram num deles (há aviso; use uma planta por nível)
+- [ ] Ancoragem e emenda específicas na mudança de direção entre tramos
+
+**Mudança de comportamento:** com a ferramenta Pilar, clicar sobre um pilar que
+morre no nível ativo (ou abaixo dele) agora cria o tramo de cima; antes o
+clique era ignorado. Sobre um pilar que continua acima, segue ignorado.
+
 ## v0.2.75 — Issue #25 (fatia 3): ancoragens das barras de viga editáveis
 
 > Pedido do Eng. Carlos na lista de detalhamento: escolher o tipo de ancoragem

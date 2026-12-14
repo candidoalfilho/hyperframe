@@ -46,6 +46,21 @@ export {
   polygonSectionProps,
   type ColumnSectionInfo,
 } from './model/columnSection'
+export {
+  columnAxisInfo,
+  columnElevations,
+  columnFrame,
+  columnFramePoint,
+  columnIsInclined,
+  columnPosAtElevation,
+  columnPosAtLevel,
+  columnTopPos,
+  columnsAtLevel,
+  planLevelId,
+  projectAtLevel,
+  projectAtPlan,
+} from './model/columnAxis'
+export type { Axis3, ColumnAxisInfo, ColumnFrame } from './model/columnAxis'
 export { checkConsistency, type ConsistencyIssue, type IssueSeverity } from './model/consistency'
 
 export * from './geometry/geometry'

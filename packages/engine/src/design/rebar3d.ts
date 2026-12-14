@@ -15,7 +15,8 @@
  */
 
 import type { AnalysisResults, BarEndAnchorage, BeamDetailSpan } from '../analysis/types'
-import { columnSectionInfo, columnWorldDirs, insetRectilinear } from '../model/columnSection'
+import { columnSectionInfo, insetRectilinear } from '../model/columnSection'
+import { columnFrame, columnFramePoint } from '../model/columnAxis'
 import type { Project, Vec2 } from '../model/types'
 import { coverFor } from '../nbr/nbr6118/materials'
 import { NEG_EDGE_EMBED, columnStirrupOffsets } from './detailing'
@@ -477,11 +478,10 @@ export function buildRebar3D(
     if (!col || det.barsN <= 0) continue
     const kBase = rank.get(col.baseLevelId) ?? 0
     const info = columnSectionInfo(col.section)
-    const { vDir, uDir } = columnWorldDirs(col.rotationDeg)
-    const world = (p: Vec2): [number, number] => [
-      col.pos.x + p.y * vDir.x + p.x * uDir.x,
-      col.pos.y + p.y * vDir.y + p.x * uDir.y,
-    ]
+    // referencial do pilar: no inclinado (issue #37) as barras seguem o eixo
+    // real e os estribos ficam no plano da seção, perpendicular a ele
+    const frame = columnFrame(col, project.levels)
+    const at = (p: Vec2, s: number) => columnFramePoint(frame, p, s)
     // estribo: contorno recuado até o eixo do fio
     const inset = 0.025 + det.stirrupPhi / 2
     let outline: Vec2[]
@@ -499,13 +499,14 @@ export function buildRebar3D(
       const q = outline[(i + 1) % outline.length]
       perim += Math.hypot(q.x - p.x, q.y - p.y)
     })
-    const ring = [...outline, outline[0]].map(world)
+    const ring = [...outline, outline[0]]
     const steel = results.detailing.steel.items.filter((it) => it.elementId === det.columnId)
     const rowOf = (pos: number, phi: number) => steel.find((it) => it.pos === pos && Math.abs(it.phi - phi) < 1e-9)
     const nT = det.storyHeights.length
-    let z = sorted[kBase]?.l.elevation ?? 0
+    // distância ao longo do eixo a partir da base do pilar (comprimento real)
+    let z = 0
     for (let t = 0; t < nT; t++) {
-      const h = det.storyHeights[t]
+      const h = det.storyLengths?.[t] ?? det.storyHeights[t]
       const liBase = sorted[kBase + t]?.i ?? 0
       const liTop = sorted[kBase + t + 1]?.i ?? liBase
       const zb = z
@@ -532,10 +533,7 @@ export function buildRebar3D(
         // comprimento de corte: o do quadro de ferros (arredondado a 5 cm)
         unitLength: rowOf(2 * t + 1, det.barsPhi)?.unitLength ?? h + det.lapLength,
         label: last ? 'longitudinais' : 'longitudinais (com traspasse acima do piso)',
-        paths: det.barPositions.map((p) => {
-          const [x, y] = world(p)
-          return [x, y, zb, x, y, top]
-        }),
+        paths: det.barPositions.map((p) => [...at(p, zb), ...at(p, top)]),
       })
       // mesma contagem do quadro de ferros: com trecho junto aos nós, as posições
       // reais; sem, altura ÷ passo, distribuídos por igual
@@ -553,7 +551,7 @@ export function buildRebar3D(
         n: offs.length,
         unitLength: rowOf(2 * t + 2, det.stirrupPhi)?.unitLength ?? perim + 0.15,
         label: det.jointLength ? 'estribos (passo menor junto aos nós)' : 'estribos',
-        paths: offs.map((o) => ring.flatMap(([x, y]) => [x, y, zb + o])),
+        paths: offs.map((o) => ring.flatMap((p) => at(p, zb + o))),
       })
     }
   }

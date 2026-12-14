@@ -4,6 +4,7 @@
  * livre — entre faces — é o que define a divisão dos estribos em faixas.
  */
 
+import { columnPosAtLevel } from '../model/columnAxis'
 import { columnHalfExtents } from '../model/columnSection'
 import type { FloorPlan, Project, Vec2 } from '../model/types'
 import type { BeamEndSupport } from './types'
@@ -67,6 +68,7 @@ export function spanSupports(input: SpanFacesInput): {
   const byElev = project.levels.map((l, i) => ({ l, i })).sort((a, b) => a.l.elevation - b.l.elevation)
   const rank = new Map(byElev.map((x, k) => [x.l.id, k]))
   const kHere = byElev.findIndex((x) => x.i === input.levelIndex)
+  const hereId = project.levels[input.levelIndex]?.id
 
   /** apoio no ponto: posição do centro ao longo do vão e meia largura nessa direção */
   const supportAt = (p: Vec2): { t: number; half: number; kind: 'pilar' | 'viga'; name: string } | null => {
@@ -76,14 +78,16 @@ export function spanSupports(input: SpanFacesInput): {
       const kTop = rank.get(col.topLevelId) ?? byElev.length - 1
       if (kHere >= 0 && (kHere < kBase || kHere > kTop)) continue
       const he = columnHalfExtents(col)
-      const dx = Math.abs(p.x - col.pos.x)
-      const dy = Math.abs(p.y - col.pos.y)
+      // pilar inclinado: onde o eixo cruza este nível (issue #37)
+      const cpos = hereId ? columnPosAtLevel(col, project.levels, hereId) : col.pos
+      const dx = Math.abs(p.x - cpos.x)
+      const dy = Math.abs(p.y - cpos.y)
       if (dx > he.dx + 0.03 || dy > he.dy + 0.03) continue
       const d = Math.hypot(dx, dy)
       if (best && best.d <= d) continue
       best = {
         d,
-        t: (col.pos.x - start.x) * ux + (col.pos.y - start.y) * uy,
+        t: (cpos.x - start.x) * ux + (cpos.y - start.y) * uy,
         half: he.dx * Math.abs(ux) + he.dy * Math.abs(uy),
         kind: 'pilar',
         name: col.name,
