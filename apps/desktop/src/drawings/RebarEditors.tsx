@@ -615,7 +615,7 @@ export function ColumnRebarEditor({ columnId }: { columnId: string }) {
           />
         </span>
         <span className="faint" style={{ fontSize: 10.5 }}>
-          programa: {cd.bars} (As = {cm2(cd.as)} cm²)
+          programa: {cd.bars.replace(/(\d)\.(\d)/g, '$1,$2')} (As = {cm2(cd.as)} cm²)
         </span>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '2px 0' }}>
