@@ -63,6 +63,8 @@ import {
   type AlignMode,
   type ColumnAnchor,
 } from './align'
+import { copyInProject, rotateInProject } from './transform'
+import { DEFAULT_SNAP_MODES, SNAP_KINDS, type SnapKind, type SnapModes } from '../editor2d/snap'
 
 /** elementos efetivamente selecionados (seleção múltipla válida ou a simples) */
 export function selectedRefs(s: { selection: ElementRef | null; multi: ElementRef[] }): ElementRef[] {
@@ -84,10 +86,52 @@ export type Tool =
   | 'measure'
   | 'slabload'
   | 'dim'
+  | 'move'
+  | 'copy'
+  | 'rotate'
 export type ViewMode = 'plan' | '3d' | 'split'
 export type Theme = 'dark' | 'light'
 
 const THEME_KEY = 'hyperframe-theme'
+
+/** referências a objetos (snap): liga/desliga geral e os modos ativos — por máquina */
+export interface OsnapSettings {
+  on: boolean
+  modes: SnapModes
+}
+const OSNAP_KEY = 'hyperframe.osnap.v1'
+
+export function readOsnap(raw: string | null): OsnapSettings {
+  const base: OsnapSettings = { on: true, modes: { ...DEFAULT_SNAP_MODES } }
+  if (!raw) return base
+  try {
+    const v = JSON.parse(raw) as Partial<OsnapSettings>
+    if (typeof v.on === 'boolean') base.on = v.on
+    for (const k of SNAP_KINDS) {
+      const m = (v.modes as Record<string, unknown> | undefined)?.[k]
+      if (typeof m === 'boolean') base.modes[k] = m
+    }
+  } catch {
+    // preferência corrompida: fica o padrão
+  }
+  return base
+}
+
+function readInitialOsnap(): OsnapSettings {
+  try {
+    return readOsnap(localStorage.getItem(OSNAP_KEY))
+  } catch {
+    return readOsnap(null)
+  }
+}
+
+function saveOsnap(v: OsnapSettings): void {
+  try {
+    localStorage.setItem(OSNAP_KEY, JSON.stringify(v))
+  } catch {
+    // sem armazenamento: vale só nesta sessão
+  }
+}
 
 function readInitialTheme(): Theme {
   try {
@@ -231,6 +275,10 @@ export interface HFState {
   defaults: ElementDefaults
   /** posição do cursor em coords de mundo (m) — p/ statusbar */
   cursorWorld: Vec2 | null
+  /** modo ORTO (F8): desenho e deslocamento só em X ou Y */
+  ortho: boolean
+  /** referências a objetos (F3) */
+  osnap: OsnapSettings
   /** proposta do Copiloto em pré-visualização (aprovação pendente) */
   aiGhost: AiGhost | null
 
@@ -272,6 +320,8 @@ export interface HFState {
 
   // ---- ações: ui ----
   setTool: (t: Tool) => void
+  setOrtho: (v: boolean) => void
+  setOsnap: (patch: { on?: boolean; modes?: Partial<Record<SnapKind, boolean>> }) => void
   setViewMode: (v: ViewMode) => void
   setActiveLevel: (id: string) => void
   select: (ref: ElementRef | null) => void
@@ -314,6 +364,14 @@ export interface HFState {
    * pontos movidos acompanham (o modelo continua conectado).
    */
   moveElements: (refs: ElementRef[], delta: Vec2) => 'ok' | 'duplicate'
+  /** copia o conjunto, uma vez por deslocamento; os originais ficam selecionados */
+  copyElements: (refs: ElementRef[], deltas: Vec2[]) => { created: number } | 'duplicate' | 'none'
+  /** gira o conjunto em torno de `center` (graus, anti-horário positivo) */
+  rotateElements: (
+    refs: ElementRef[],
+    center: Vec2,
+    deg: number,
+  ) => { columnsNotTurned: number } | 'duplicate' | 'none'
   /**
    * alinha os elementos da seleção pela âncora (o elemento selecionado por
    * último, que fica parado), em um único passo de desfazer
@@ -552,6 +610,8 @@ export const useStore = create<HFState>()(
       selection: null,
       multi: [],
       hoverRef: null,
+      ortho: false,
+      osnap: readInitialOsnap(),
       aiGhost: null,
       theme: readInitialTheme(),
       welcomeOpen: true,
@@ -743,6 +803,16 @@ export const useStore = create<HFState>()(
 
       // ---- ui ----
       setTool: (tool) => set({ tool }),
+      setOrtho: (ortho) => set({ ortho }),
+      setOsnap: (patch) => {
+        const cur = get().osnap
+        const next: OsnapSettings = {
+          on: patch.on ?? cur.on,
+          modes: { ...cur.modes, ...(patch.modes ?? {}) },
+        }
+        saveOsnap(next)
+        set({ osnap: next })
+      },
       setViewMode: (viewMode) => set({ viewMode }),
       setActiveLevel: (activeLevelId) => set({ activeLevelId }),
       select: (selection) => set({ selection, multi: selection ? [selection] : [] }),
@@ -941,6 +1011,23 @@ export const useStore = create<HFState>()(
           set({ project: next, dirty: true })
         else set({ project: next, dirty: true, results: null, analysisStatus: 'idle' })
         return 'ok'
+      },
+      copyElements: (refs, deltas) => {
+        const r = copyInProject(get().project, refs, deltas)
+        if (r === 'duplicate' || r === 'none') return r
+        // cópia só de cotas ou de muros de arrimo: a análise continua valendo
+        if (refs.every((x) => x.kind === 'dimension' || x.kind === 'retainingWall'))
+          set({ project: r.project, dirty: true })
+        else set({ project: r.project, dirty: true, results: null, analysisStatus: 'idle' })
+        return { created: r.created.length }
+      },
+      rotateElements: (refs, center, deg) => {
+        const r = rotateInProject(get().project, refs, center, deg)
+        if (r === 'duplicate' || r === 'none') return r
+        if (refs.every((x) => x.kind === 'dimension' || x.kind === 'retainingWall'))
+          set({ project: r.project, dirty: true })
+        else set({ project: r.project, dirty: true, results: null, analysisStatus: 'idle' })
+        return { columnsNotTurned: r.columnsNotTurned }
       },
       alignSelection: (mode) => {
         const s = get()

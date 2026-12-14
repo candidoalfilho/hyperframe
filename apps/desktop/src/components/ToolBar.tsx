@@ -13,6 +13,9 @@ import {
   IconSlabLoad,
   IconDimension,
   IconRetainingWall,
+  IconMove,
+  IconCopy,
+  IconRotate,
 } from './Icons'
 
 const tools: { id: Tool; title: string; icon: (p: { size?: number }) => JSX.Element }[] = [
@@ -60,6 +63,28 @@ const tools: { id: Tool; title: string; icon: (p: { size?: number }) => JSX.Elem
   },
 ]
 
+/** modificar a seleção (issue #43): ponto-base + destino, ou valores digitados */
+const modifyTools: typeof tools = [
+  {
+    id: 'move',
+    title:
+      'Mover (Shift+M) — selecione, clique o ponto-base e o destino, ou digite Δx/Δy ou a distância · F8 orto · F3 referências',
+    icon: IconMove,
+  },
+  {
+    id: 'copy',
+    title:
+      'Copiar (Shift+C) — ponto-base e um clique por cópia, ou digite o deslocamento e o nº de cópias · Enter encerra',
+    icon: IconCopy,
+  },
+  {
+    id: 'rotate',
+    title:
+      'Rotacionar (Shift+R) — clique o centro e a direção, ou digite o ângulo (anti-horário positivo)',
+    icon: IconRotate,
+  },
+]
+
 export default function ToolBar() {
   const tool = useStore((s) => s.tool)
   const setTool = useStore((s) => s.setTool)
@@ -69,6 +94,20 @@ export default function ToolBar() {
   return (
     <div className="toolbar">
       {tools.map((t) => {
+        const Icon = t.icon
+        return (
+          <button
+            key={t.id}
+            className={`btn-icon tip-right ${tool === t.id ? 'active' : ''}`}
+            data-tip={t.title}
+            onClick={() => setTool(t.id)}
+          >
+            <Icon size={18} />
+          </button>
+        )
+      })}
+      <div style={{ height: 1, alignSelf: 'stretch', margin: '4px 6px', background: 'var(--border)' }} />
+      {modifyTools.map((t) => {
         const Icon = t.icon
         return (
           <button

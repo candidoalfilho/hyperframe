@@ -229,6 +229,65 @@ body {
   color: var(--accent);
 }
 
+/* referências a objetos: lista que abre para cima a partir da barra de status */
+.osnap-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  width: 430px;
+  max-width: 92vw;
+  padding: 8px 10px;
+  background: var(--bg-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--text);
+}
+
+.osnap-menu-head,
+.osnap-menu-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.osnap-menu-head {
+  padding-bottom: 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.osnap-menu-foot {
+  padding-top: 6px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  font-size: 10.5px;
+}
+
+.osnap-item {
+  display: grid;
+  grid-template-columns: 16px 128px 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.osnap-item:hover {
+  background: var(--bg-1);
+}
+
+.osnap-hint {
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ---------- botões ---------- */
 
 .btn {

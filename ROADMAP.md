@@ -868,6 +868,46 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.72 — Issue #43 (partes 1 e 2): mover, copiar e rotacionar com ponto-base + referências a objetos
+
+> Pedido de quem vem do AutoCAD: transformar a seleção com ponto-base e valores
+> digitados, e escolher em que pontos o cursor se prende.
+
+**Mover, copiar e rotacionar** (barra lateral · Shift+M, Shift+C, Shift+R)
+- [x] **Ponto-base + destino**: selecione, clique o ponto-base (com referência a
+  objeto) e o destino; a prévia mostra as peças na posição nova e a linha
+  elástica. Chamada sem seleção, a ferramenta deixa escolher os elementos
+  (clique ou janela) e Enter continua
+- [x] **Entrada numérica**: Δx e Δy, ou a distância na direção do cursor —
+  basta digitar o número sobre a planta. Vírgula decimal
+- [x] **Restrição ortogonal** (F8) no destino; Alt solta por um clique
+- [x] **Copiar**: um clique por cópia, do mesmo ponto-base, até Enter; ou o
+  deslocamento e o **número de cópias** em fila (δ, 2δ, 3δ…). Nomes novos
+  (P13, V8, L7…); a carga de parede vai com a viga
+- [x] **Rotacionar** em torno de um centro: direção por clique (de grau em grau;
+  com ORTO, de 90 em 90°; exata quando presa a um ponto do modelo) ou ângulo
+  digitado, anti-horário positivo, com atalhos de +90°, −90° e 180°. A seção do
+  pilar gira junto nos múltiplos de 90° (fora disso o pilar muda de lugar e o
+  programa avisa); nervuras numa direção trocam x ↔ y; cota horizontal vira
+  vertical
+- [x] Como no arrastar, as pontas de vigas e lajes não selecionadas que chegam
+  nos pontos transformados acompanham — o modelo continua ligado. Cada operação
+  é um passo de desfazer
+- [ ] Deslocamento em Z e rotação em torno de eixo horizontal: não se aplicam ao
+  modelo por pavimentos (a altura é do nível); fica para os elementos
+  inclinados (#37)
+
+**Referências a objetos** (F3 liga/desliga · lista na barra inferior)
+- [x] Onze referências, ligadas uma a uma: **Nó** (cruzamento de eixos, carga
+  pontual), **Centro** (pilar), **Extremidade**, **Interseção** (viga × viga e
+  viga × eixo), **Ponto médio**, **Centro geométrico** (laje, região),
+  **Perpendicular**, **Sobre o eixo**, **Sobre a viga**, **Extensão** e
+  **Paralela**. Lajes, regiões, muros e cargas pontuais passam a dar referência
+- [x] Marcador próprio de cada referência, com o nome ao lado do cursor
+- [x] ORTO e referências viraram botões da barra inferior; a escolha fica
+  guardada na máquina
+- [ ] Faixa de opções (Ribbon) — partes 3 e 4 do pedido: issue própria
+
 ## v0.2.71 — Issue #42 (2º relato): estribo do pilar acompanha a bitola escolhida
 
 > Trocar 4 φ 12,5 por 6 φ 10 num pilar — arranjo que atende — aparecia como

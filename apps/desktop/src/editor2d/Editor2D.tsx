@@ -31,7 +31,19 @@ import {
   type WorldBounds,
 } from './useViewport'
 import { eventPoint } from '../ui/zoom'
-import { buildSnapData, computeSnap, roundPoint05 } from './snap'
+import { buildSnapData, computeSnap, roundPoint05, type SnapData } from './snap'
+import {
+  degTxt,
+  deltaAlong,
+  gestureAngle,
+  isXfTool,
+  mTxt,
+  shiftGhosts,
+  turnGhosts,
+  type XfStage,
+} from './transformTool'
+import TransformBar, { focusXfMain } from './TransformBar'
+import { copySteps } from '../store/transform'
 import { hitTest, marqueeHits, nearestBeam, wallLoadOnBeamAt, type HitContext } from './hittest'
 import GridLayer from './layers/GridLayer'
 import UnderlayLayer from './layers/UnderlayLayer'
@@ -129,6 +141,32 @@ const rectOf = (a: Vec2, b: Vec2): Vec2[] => [
   { x: Math.min(a.x, b.x), y: Math.max(a.y, b.y) },
 ]
 
+/**
+ * o que as ferramentas de transformação alcançam: a seleção, com a carga de
+ * parede trocada pela viga em que ela se apoia (a carga segue a viga)
+ */
+function xfRefs(s: {
+  selection: ElementRef | null
+  multi: ElementRef[]
+  project: { plans: { wallLoads: { id: string; beamId: string }[] }[] }
+}): ElementRef[] {
+  const out: ElementRef[] = []
+  const push = (r: ElementRef) => {
+    if (!out.some((x) => x.kind === r.kind && x.id === r.id)) out.push(r)
+  }
+  for (const r of selectedRefs(s)) {
+    if (r.kind !== 'wallLoad') {
+      push(r)
+      continue
+    }
+    for (const pl of s.project.plans) {
+      const wl = pl.wallLoads.find((w) => w.id === r.id)
+      if (wl) push({ kind: 'beam', id: wl.beamId })
+    }
+  }
+  return out
+}
+
 /** estado de um arrasto de elemento (ferramenta selecionar) */
 interface DragState {
   /** 'group' = conjunto selecionado · 'marquee' = janela de seleção no vazio */
@@ -219,7 +257,9 @@ export default function Editor2D() {
   // ---- estado local de interação ----
   const [spaceDown, setSpaceDown] = useState(false)
   const [handMode, setHandMode] = useState(false)
-  const [orthoMode, setOrthoMode] = useState(false)
+  // ORTO e referências a objetos ficam no store: a barra de status também os mostra
+  const orthoMode = useStore((s) => s.ortho)
+  const osnap = useStore((s) => s.osnap)
   const [panning, setPanning] = useState(false)
   const panRef = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null)
 
@@ -254,10 +294,37 @@ export default function Editor2D() {
     }),
     [bounds],
   )
-  const snapData = useMemo(
-    () => buildSnapData(grid, columns, plan?.beams ?? []),
-    [grid, columns, plan],
+  // lajes, regiões, muros e cargas pontuais também dão referência
+  const snapExtras = useMemo(
+    () => ({
+      polygons: [
+        ...(plan?.slabs ?? []).map((x) => x.polygon),
+        ...(plan?.loadRegions ?? []).map((r) => r.polygon),
+      ],
+      paths: [...(plan?.masonryWalls ?? []).map((w) => w.path), ...retainingWalls.map((w) => w.path)],
+      points: (plan?.slabLoads ?? []).filter((l) => l.kind === 'point').map((l) => l.a),
+    }),
+    [plan, retainingWalls],
   )
+  const snapData = useMemo(
+    () => buildSnapData(grid, columns, plan?.beams ?? [], snapExtras),
+    [grid, columns, plan, snapExtras],
+  )
+  /** referência a objeto sob o cursor, com os modos ligados (F3 desliga tudo) */
+  const snapAt = (raw: Vec2, data: SnapData, from?: Vec2 | null) =>
+    osnap.on ? computeSnap(raw, data, SNAP_PX / vp.k, { modes: osnap.modes, from }) : null
+
+  // ---- mover / copiar / rotacionar (issue #43) ----
+  const [xf, setXf] = useState<{ stage: XfStage; base: Vec2 | null }>({ stage: 'pick', base: null })
+  const xfRef = useRef(xf)
+  xfRef.current = xf
+  /** fantasmas dos elementos na posição original (base da prévia) */
+  const xfBaseGhosts = useRef<AiGhost[]>([])
+  const [xfGhosts, setXfGhosts] = useState<AiGhost[]>([])
+  /** proposta do cursor na etapa de destino */
+  const [xfLive, setXfLive] = useState<{ point: Vec2; delta: Vec2; angle: number } | null>(null)
+  const xfLiveRef = useRef(xfLive)
+  xfLiveRef.current = xfLive
 
   // ---- fit inicial (quando o tamanho chega do ResizeObserver) ----
   const fitted = useRef(false)
@@ -318,7 +385,13 @@ export default function Editor2D() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'F8') {
         e.preventDefault()
-        setOrthoMode((o) => !o)
+        const st = useStore.getState()
+        st.setOrtho(!st.ortho)
+      } else if (e.key === 'F3') {
+        // F3 = referências a objetos, como no AutoCAD
+        e.preventDefault()
+        const st = useStore.getState()
+        st.setOsnap({ on: !st.osnap.on })
       } else if (e.key === 'Escape' && dragRef.current) {
         e.preventDefault()
         e.stopPropagation()
@@ -410,6 +483,35 @@ export default function Editor2D() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [finishChain])
 
+  // ---- transformação: Enter confirma/encerra · Esc sai sem perder a seleção · número vai p/ a faixa ----
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const st = useStore.getState()
+      if (!isXfTool(st.tool)) return
+      const t = e.target as HTMLElement
+      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const stage = xfRef.current.stage
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        st.setTool('select')
+      } else if (e.key === 'Enter') {
+        e.preventDefault()
+        e.stopPropagation()
+        if (stage === 'pick') {
+          if (xfRefs(st).length > 0) setXf({ stage: 'base', base: null })
+        } else if (st.tool === 'copy') st.setTool('select')
+      } else if (stage !== 'pick' && /^[0-9,.\-]$/.test(e.key)) {
+        // número digitado sobre a planta: o foco vai ao campo da faixa ANTES de o
+        // caractere entrar — sem preventDefault, a própria tecla já é escrita nele
+        if (focusXfMain()) e.stopPropagation()
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+
   // ---- limpeza ao trocar ferramenta / nível ----
   const planId = plan?.id ?? null
   useEffect(() => {
@@ -419,6 +521,10 @@ export default function Editor2D() {
     setCursorSnap(null)
     const st = useStore.getState()
     if (st.hoverRef) st.setHover(null)
+    // transformação: com seleção, vai direto ao ponto-base; sem, escolhe primeiro
+    setXfGhosts([])
+    setXfLive(null)
+    setXf({ stage: isXfTool(tool) && xfRefs(st).length > 0 ? 'base' : 'pick', base: null })
   }, [tool, planId])
 
   // ---- helpers de evento ----
@@ -436,10 +542,19 @@ export default function Editor2D() {
 
   /** ponto efetivo do cursor por ferramenta: snap > orto (viga/região) > arredondar 0,05 m */
   const effectiveCursor = (raw: Vec2, alt: boolean): CursorSnap => {
-    const tolW = SNAP_PX / vp.k
     if (tool === 'column') {
-      const snap = computeSnap(raw, snapData, tolW)
+      const snap = snapAt(raw, snapData)
       return snap ?? { point: roundPoint05(raw), kind: null }
+    }
+    if (isXfTool(tool)) {
+      const from = xf.stage === 'dest' ? xf.base : null
+      const snap = snapAt(raw, snapData, from)
+      if (snap) return snap
+      // rotação: o cursor só dá a direção — o ângulo é arredondado à parte
+      if (tool === 'rotate' && from) return { point: raw, kind: null }
+      let pt = roundPoint05(raw)
+      if (from && !alt) pt = applyOrtho(from, pt, orthoMode)
+      return { point: pt, kind: null }
     }
     if (
       tool === 'beam' ||
@@ -450,16 +565,95 @@ export default function Editor2D() {
       tool === 'slabload' ||
       tool === 'dim'
     ) {
-      const snap = computeSnap(raw, snapData, tolW)
+      const c = chainRef.current
+      const snap = snapAt(raw, snapData, c[c.length - 1] ?? null)
       if (snap) return snap
       let pt = roundPoint05(raw)
-      const c = chainRef.current
       // posicionando a linha de cota não há trava: o cursor só define o afastamento
       if (c.length > 0 && !alt && !(tool === 'dim' && dimPlacing))
         pt = applyOrtho(c[c.length - 1], pt, orthoMode)
       return { point: pt, kind: null }
     }
     return { point: raw, kind: null }
+  }
+
+  /** fantasmas (posição atual) de um conjunto de elementos — arrasto e transformação */
+  const ghostsFor = (group: ElementRef[]): AiGhost[] => {
+    const ghosts: AiGhost[] = []
+    for (const r of group) {
+      if (r.kind === 'column') {
+        const c = columns.find((x) => x.id === r.id)
+        if (c) ghosts.push({ kind: 'column', pts: [c.pos], mode: 'add', label: '' })
+      } else if (r.kind === 'beam') {
+        const b = plan?.beams.find((x) => x.id === r.id)
+        if (b) ghosts.push({ kind: 'beam', pts: b.path, bw: b.section.bw, mode: 'add', label: '' })
+      } else if (r.kind === 'slab') {
+        const sl = plan?.slabs.find((x) => x.id === r.id)
+        if (sl) ghosts.push({ kind: 'slab', pts: sl.polygon, mode: 'add', label: '' })
+      } else if (r.kind === 'loadRegion') {
+        const rg = plan?.loadRegions.find((x) => x.id === r.id)
+        if (rg) ghosts.push({ kind: 'slab', pts: rg.polygon, mode: 'add', label: '' })
+      } else if (r.kind === 'slabLoad') {
+        const l = plan?.slabLoads?.find((x) => x.id === r.id)
+        if (l) ghosts.push({ kind: 'beam', pts: slabLoadGhost(l), bw: 0.06, mode: 'add', label: '' })
+      } else if (r.kind === 'retainingWall') {
+        const w = retainingWalls.find((x) => x.id === r.id)
+        if (w) ghosts.push({ kind: 'beam', pts: w.path, bw: w.stemT, mode: 'add', label: '' })
+      } else if (r.kind === 'dimension') {
+        const d = plan?.dimensions?.find((x) => x.id === r.id)
+        if (d) ghosts.push({ kind: 'beam', pts: d.points.map((q) => q.p), bw: 0.04, mode: 'add', label: '' })
+      }
+    }
+    return ghosts
+  }
+
+  // ---- transformação: aplicar ----
+  const xfDone = (keep: boolean) => {
+    setXfGhosts([])
+    setXfLive(null)
+    if (!keep) useStore.getState().setTool('select')
+  }
+  /** mover ou copiar pelo deslocamento */
+  const applyXfDelta = (delta: Vec2, copies = 1) => {
+    const st = useStore.getState()
+    const refs = xfRefs(st)
+    if (refs.length === 0 || (Math.abs(delta.x) < 1e-9 && Math.abs(delta.y) < 1e-9)) return
+    if (st.tool === 'copy') {
+      const r = st.copyElements(refs, copySteps(delta, copies))
+      if (r === 'duplicate') showToast('A cópia de um pilar cairia sobre um pilar que já existe')
+      else if (r !== 'none') {
+        showToast(`${r.created} ${r.created === 1 ? 'elemento copiado' : 'elementos copiados'}`)
+        // segue na ferramenta: o próximo clique é outra cópia, do mesmo ponto-base
+        setXfGhosts([])
+        setXfLive(null)
+      }
+      return
+    }
+    if (st.moveElements(refs, delta) === 'duplicate') {
+      showToast('Há um pilar parado na posição de destino')
+      return
+    }
+    xfDone(false)
+  }
+  const applyXfAngle = (deg: number) => {
+    const st = useStore.getState()
+    const refs = xfRefs(st)
+    const base = xfRef.current.base
+    if (refs.length === 0 || !base) return
+    const r = st.rotateElements(refs, base, deg)
+    if (r === 'duplicate') return showToast('Um pilar girado cairia sobre um pilar que fica parado')
+    if (r === 'none') return showToast('Nada a girar')
+    if (r.columnsNotTurned > 0) {
+      showToast(
+        `A seção do pilar só gira de 90 em 90° — ${r.columnsNotTurned} ${r.columnsNotTurned === 1 ? 'pilar mudou' : 'pilares mudaram'} de lugar sem girar a seção`,
+      )
+    }
+    xfDone(false)
+  }
+  /** elementos prontos, vai ao ponto-base */
+  const confirmXfPick = () => {
+    if (xfRefs(useStore.getState()).length === 0) return showToast('Selecione ao menos um elemento')
+    setXf({ stage: 'base', base: null })
   }
 
   const hitCtx = (): HitContext => ({
@@ -513,28 +707,7 @@ export default function Editor2D() {
         }
         // clique em elemento de um grupo selecionado: arrasta o grupo inteiro
         if (hit && group.length > 1 && group.some((r) => r.kind === hit.kind && r.id === hit.id)) {
-          const ghosts: AiGhost[] = []
-          for (const r of group) {
-            if (r.kind === 'column') {
-              const c = columns.find((x) => x.id === r.id)
-              if (c) ghosts.push({ kind: 'column', pts: [c.pos], mode: 'add', label: '' })
-            } else if (r.kind === 'beam') {
-              const b = plan?.beams.find((x) => x.id === r.id)
-              if (b) ghosts.push({ kind: 'beam', pts: b.path, bw: b.section.bw, mode: 'add', label: '' })
-            } else if (r.kind === 'slab') {
-              const sl = plan?.slabs.find((x) => x.id === r.id)
-              if (sl) ghosts.push({ kind: 'slab', pts: sl.polygon, mode: 'add', label: '' })
-            } else if (r.kind === 'loadRegion') {
-              const rg = plan?.loadRegions.find((x) => x.id === r.id)
-              if (rg) ghosts.push({ kind: 'slab', pts: rg.polygon, mode: 'add', label: '' })
-            } else if (r.kind === 'slabLoad') {
-              const l = plan?.slabLoads?.find((x) => x.id === r.id)
-              if (l) ghosts.push({ kind: 'beam', pts: slabLoadGhost(l), bw: 0.06, mode: 'add', label: '' })
-            } else if (r.kind === 'retainingWall') {
-              const w = retainingWalls.find((x) => x.id === r.id)
-              if (w) ghosts.push({ kind: 'beam', pts: w.path, bw: w.stemT, mode: 'add', label: '' })
-            }
-          }
+          const ghosts = ghostsFor(group)
           if (ghosts[0]) ghosts[0] = { ...ghosts[0], label: `mover ${group.length} elementos` }
           startDrag({ kind: 'group', id: hit.id, name: '', refs: group, ghosts, clickSelect: hit })
           break
@@ -602,6 +775,47 @@ export default function Editor2D() {
           // arrastar a cota muda só o afastamento da linha (os pontos ficam)
           const d = plan?.dimensions?.find((x) => x.id === hit.id)
           if (d) startDrag({ kind: 'dimension', id: d.id, name: d.name, dim: d })
+        }
+        break
+      }
+      case 'move':
+      case 'copy':
+      case 'rotate': {
+        if (xf.stage === 'pick') {
+          // escolhendo os elementos: clique soma/retira; arrasto no vazio abre janela que soma
+          const hit = hitTest(raw, hitCtx())
+          if (!hit || hit.kind === 'slab') {
+            dragRef.current = {
+              kind: 'marquee',
+              id: '',
+              name: '',
+              additive: true,
+              clickSelect: hit ?? undefined,
+              start: raw,
+              startScreen: s,
+              moved: false,
+            }
+            e.currentTarget.setPointerCapture(e.pointerId)
+          } else if (hit.kind === 'wallLoad') {
+            // a carga de parede segue a viga: quem entra na seleção é a viga
+            const wl = plan?.wallLoads.find((w) => w.id === hit.id)
+            if (wl) st.toggleSelect({ kind: 'beam', id: wl.beamId })
+          } else st.toggleSelect(hit)
+          break
+        }
+        const eff = effectiveCursor(raw, e.altKey)
+        if (xf.stage === 'base') {
+          xfBaseGhosts.current = ghostsFor(xfRefs(st))
+          setXf({ stage: 'dest', base: eff.point })
+          break
+        }
+        const base = xf.base
+        if (!base) break
+        if (tool === 'rotate') {
+          if (dist(base, eff.point) < 1e-6) break
+          applyXfAngle(gestureAngle(base, eff.point, eff.kind !== null, orthoMode))
+        } else {
+          applyXfDelta({ x: eff.point.x - base.x, y: eff.point.y - base.y })
         }
         break
       }
@@ -760,8 +974,7 @@ export default function Editor2D() {
           })),
         )
       } else if (drag.kind === 'column' && drag.colStart && drag.snap) {
-        const tolW = SNAP_PX / vp.k
-        let pt = computeSnap(raw, drag.snap, tolW)?.point ?? roundPoint05(raw)
+        let pt = snapAt(raw, drag.snap)?.point ?? roundPoint05(raw)
         if (lock) pt = applyOrtho(drag.colStart, pt, true)
         drag.proposal = pt
         setDragGhosts([
@@ -790,6 +1003,35 @@ export default function Editor2D() {
         ])
       }
       st.setCursorWorld(raw)
+      return
+    }
+    if (isXfTool(tool)) {
+      if (xf.stage === 'pick') {
+        setHoverIfChanged(hitTest(raw, hitCtx()))
+        st.setCursorWorld(raw)
+        return
+      }
+      const eff = effectiveCursor(raw, e.altKey)
+      setCursorSnap(eff)
+      st.setCursorWorld(eff.point)
+      const base = xf.base
+      if (xf.stage === 'dest' && base) {
+        const delta = { x: eff.point.x - base.x, y: eff.point.y - base.y }
+        const far = dist(base, eff.point) > 1e-6
+        const angle = far ? gestureAngle(base, eff.point, eff.kind !== null, orthoMode) : 0
+        setXfLive({ point: eff.point, delta, angle })
+        setXfGhosts(
+          !far
+            ? []
+            : tool === 'rotate'
+              ? turnGhosts(xfBaseGhosts.current, base, angle, `girar ${degTxt(angle)}°`)
+              : shiftGhosts(
+                  xfBaseGhosts.current,
+                  delta,
+                  `${tool === 'copy' ? 'copiar' : 'mover'} ${mTxt(Math.hypot(delta.x, delta.y))} m`,
+                ),
+        )
+      }
       return
     }
     if (tool === 'select') {
@@ -965,7 +1207,7 @@ export default function Editor2D() {
       ? 'move'
       : spaceDown || handMode
         ? 'grab'
-        : tool === 'select'
+        : tool === 'select' || (isXfTool(tool) && xf.stage === 'pick')
           ? 'default'
           : tool === 'wall'
             ? 'pointer'
@@ -1136,6 +1378,28 @@ export default function Editor2D() {
           {dragGhosts.map((g, i) => (
             <GhostLayer key={i} ghost={g} k={vp.k} />
           ))}
+          {isXfTool(tool) && xfGhosts.map((g, i) => <GhostLayer key={`xf${i}`} ghost={g} k={vp.k} />)}
+          {isXfTool(tool) && xf.base && (
+            <g pointerEvents="none" data-testid="xf-rubber">
+              {xfLive && (
+                <line
+                  x1={xf.base.x * vp.k}
+                  y1={-xf.base.y * vp.k}
+                  x2={xfLive.point.x * vp.k}
+                  y2={-xfLive.point.y * vp.k}
+                  stroke="var(--accent)"
+                  strokeWidth={1.2}
+                  strokeDasharray="6 4"
+                />
+              )}
+              {/* ponto-base (ou centro de rotação) */}
+              <g stroke="var(--accent)" strokeWidth={1.6}>
+                <line x1={xf.base.x * vp.k - 6} y1={-xf.base.y * vp.k} x2={xf.base.x * vp.k + 6} y2={-xf.base.y * vp.k} />
+                <line x1={xf.base.x * vp.k} y1={-xf.base.y * vp.k - 6} x2={xf.base.x * vp.k} y2={-xf.base.y * vp.k + 6} />
+                <circle cx={xf.base.x * vp.k} cy={-xf.base.y * vp.k} r={3.5} fill="var(--bg-0, #0f1218)" />
+              </g>
+            </g>
+          )}
           <SelectionOverlay
             refs={groupRefs.length > 1 ? groupRefs : []}
             single={groupRefs.length > 1 ? null : selection}
@@ -1170,7 +1434,7 @@ export default function Editor2D() {
             '⟂',
             'Modo ORTO (F8) — restringe desenho e arrasto às direções X/Y; Shift inverte durante o gesto',
             152,
-            () => setOrthoMode((o) => !o),
+            () => useStore.getState().setOrtho(!orthoMode),
             orthoMode,
           ],
         ] as const
@@ -1198,6 +1462,23 @@ export default function Editor2D() {
           {label}
         </button>
       ))}
+
+      {isXfTool(tool) && (
+        <TransformBar
+          tool={tool}
+          stage={xf.stage}
+          count={xfRefs({ selection, multi, project: { plans: plan ? [plan] : [] } }).length}
+          delta={xf.stage === 'dest' && tool !== 'rotate' ? (xfLive?.delta ?? null) : null}
+          angle={xf.stage === 'dest' && tool === 'rotate' ? (xfLive?.angle ?? null) : null}
+          onConfirmPick={confirmXfPick}
+          onDelta={applyXfDelta}
+          onDistance={(d, copies) =>
+            applyXfDelta(deltaAlong(xfRef.current.base, xfLiveRef.current?.point ?? null, d), copies)
+          }
+          onAngle={applyXfAngle}
+          onCancel={() => useStore.getState().setTool('select')}
+        />
+      )}
 
       {tool === 'measure' && (() => {
         const pts = !measureDone && cursorSnap && chain.length > 0 ? [...chain, cursorSnap.point] : chain

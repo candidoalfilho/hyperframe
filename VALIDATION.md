@@ -126,6 +126,11 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
 - Estribo de pilar (v0.2.71, §18.4.3): pilar 14×28 — φ10 ⇒ c/ 12 (12φ); φ12,5 e φ16 ⇒ c/ 14
   (menor dimensão); pilar 30×60 — φ16 ⇒ c/ 19,2; φ25 ⇒ φt 6,3 c/ 20. Trocar 4 φ 12,5 por
   6 φ 10 em 3,00 m: 25 estribos c/ 12 no lugar de 22 c/ 14.
+- Rotacionar e copiar (v0.2.72): viga de 4 m girada 30° em torno do meio ⇒ ponta em
+  (2 + 2·cos 30°; 2·sen 30°) = (3,732; 1,000), comprimento conservado; laje 4×3 girada 90°
+  mantém os 12 m²; o edifício de exemplo girado 90° inteiro dá a mesma soma de reações (G e
+  Q); cópias em fila com passo δ caem em δ, 2δ, 3δ. Referências: pé da perpendicular de
+  (8; 0) sobre a reta y = x − 6 em (7; 1).
   200 muros ao acaso: a base sugerida sempre fecha tombamento, deslizamento e tensão, e as
   tensões na base devolvem a resultante vertical. Fatores e sobrecarga mínima da NBR 11682
   conferidos em fontes secundárias (teses e memoriais), não no texto da norma
