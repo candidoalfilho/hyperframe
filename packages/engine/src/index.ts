@@ -464,6 +464,8 @@ export {
 export { serializeProject, parseProject, normalizeProject, ProjectParseError } from './io/serialize'
 export {
   REBAR_CATEGORIES,
+  REBAR_OUTLINE_CATEGORIES,
+  latticeGroups,
   buildRebar3D,
   rebarPathLength,
   type RebarCategory,
@@ -487,3 +489,15 @@ export {
   type TopBarGroup,
   type TopSpanInput,
 } from './design/topBars'
+export {
+  buildLatticeLayout,
+  buildLatticeLayouts,
+  scanIntervals,
+  trussZigzag,
+  type LatticeItem,
+  type LatticeLayout,
+  type LatticeNegatives,
+  type LatticeOrientation,
+  type LatticeRole,
+  type LatticeSegment,
+} from './design/latticeLayout'

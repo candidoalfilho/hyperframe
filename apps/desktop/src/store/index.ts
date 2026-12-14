@@ -193,7 +193,7 @@ export interface D3Options {
   /** categorias de armadura visíveis */
   rebarCats: Record<RebarCategory, boolean>
   /** só as armaduras deste elemento (null = todos) */
-  rebarElement: { kind: 'beam' | 'column'; id: string } | null
+  rebarElement: { kind: 'beam' | 'column' | 'slab'; id: string } | null
   /** grupo de barras selecionado (id de RebarGroup3D) */
   rebarSel: string | null
 }
@@ -642,6 +642,12 @@ export const useStore = create<HFState>()(
           'viga-estribo': true,
           'pilar-barra': true,
           'pilar-estribo': true,
+          'laje-trelica': true,
+          'laje-positiva': true,
+          'laje-negativa': true,
+          'laje-distribuicao': true,
+          'laje-travamento': true,
+          'laje-vigota': true,
         },
         rebarElement: null,
         rebarSel: null,

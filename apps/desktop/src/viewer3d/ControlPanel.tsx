@@ -72,8 +72,15 @@ export default function ControlPanel() {
   const rebarOnly = d3.rebarElement
     ? d3.rebarElement.kind === 'beam'
       ? `Viga ${project.plans.flatMap((p) => p.beams).find((b) => b.id === d3.rebarElement!.id)?.name ?? '?'}`
-      : `Pilar ${project.columns.find((c) => c.id === d3.rebarElement!.id)?.name ?? '?'}`
+      : d3.rebarElement.kind === 'slab'
+        ? `Laje ${project.plans.flatMap((p) => p.slabs).find((x) => x.id === d3.rebarElement!.id)?.name ?? '?'}`
+        : `Pilar ${project.columns.find((c) => c.id === d3.rebarElement!.id)?.name ?? '?'}`
     : null
+  // o grupo das lajes só aparece quando o projeto tem laje treliçada
+  const hasLattice = project.plans.some((p) => p.slabs.some((x) => x.ribbed?.lattice))
+  const rebarGroups = hasLattice
+    ? (['Vigas', 'Pilares', 'Lajes treliçadas'] as const)
+    : (['Vigas', 'Pilares'] as const)
 
   const combos: LoadCombo[] = results?.combos ?? []
   const elu = combos.filter((c) => c.type === 'ELU')
@@ -148,7 +155,7 @@ export default function ControlPanel() {
             />
             Modo unifilar
           </label>
-          <label style={rowStyle} title="Barras do detalhamento de vigas e pilares; o concreto fica transparente">
+          <label style={rowStyle} title="Barras do detalhamento de vigas, pilares e lajes treliçadas; o concreto fica transparente">
             <input
               type="checkbox"
               style={checkStyle}
@@ -159,7 +166,7 @@ export default function ControlPanel() {
           </label>
           {d3.showRebar && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3, paddingLeft: 18 }} data-testid="rebar-legend">
-              {(['Vigas', 'Pilares'] as const).map((grp) => (
+              {rebarGroups.map((grp) => (
                 <div key={grp} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                   <div style={{ ...dimStyle, marginBottom: 0 }}>{grp}</div>
                   {REBAR_CATEGORIES.filter((c) => c.group === grp).map((c) => (

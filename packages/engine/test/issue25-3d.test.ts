@@ -36,7 +36,12 @@ const beamOf = (p: Project, id: string) => p.plans.flatMap((pl) => pl.beams).fin
 
 describe('grupos', () => {
   it('há barras de todas as categorias, com identificação única e dados da posição', () => {
-    for (const c of REBAR_CATEGORIES) expect(of(c.id).length, c.id).toBeGreaterThan(0)
+    // o edifício de exemplo não tem laje treliçada: essas categorias (issue #34)
+    // são cobertas em issue34-trelicada.test.ts
+    for (const c of REBAR_CATEGORIES) {
+      if (c.group === 'Lajes treliçadas') expect(of(c.id).length, c.id).toBe(0)
+      else expect(of(c.id).length, c.id).toBeGreaterThan(0)
+    }
     expect(new Set(groups.map((g) => g.id)).size).toBe(groups.length)
     for (const g of groups) {
       expect(g.paths.length, g.id).toBeGreaterThan(0)

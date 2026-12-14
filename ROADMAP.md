@@ -868,6 +868,44 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.73 — Issue #34: detalhamento das lajes treliçadas por função + armaduras da laje no 3D
+
+> Pedido do Eng. Carlos: separar as armaduras da treliçada pela função e pela
+> posição na laje, e poder conferir a montagem na vista 3D antes da concretagem.
+
+**Detalhamento de montagem** (`design/latticeLayout.ts` — o mesmo para a lista, a prancha e o 3D)
+- [x] **Vigotas uma a uma**: quantidade = largura ÷ intereixo, centradas, cada uma
+  do tamanho do trecho do contorno em que está (painel em L, em U…)
+- [x] **Armação treliçada**: banzo superior, diagonais (sinusoide, passo de 20 cm)
+  e os dois fios do banzo inferior, com a posição de cada um na seção
+- [x] **Positiva adicional**: n por vigota, na sapata, de apoio a apoio
+- [x] **Negativas sobre os apoios**, paralelas às vigotas, com quantidade, passo e
+  comprimento do dimensionamento: a de borda com **dobra** na ponta; a de
+  continuidade cavalgando o eixo do apoio. No apoio comum a dois painéis a barra
+  é UMA só (fica no painel de maior armadura; o outro aponta para ele) — sem aço
+  em dobro
+- [x] **Distribuição**: tela no meio da capa, nas duas direções, com o fio e a
+  malha da designação (Q-61 = φ3,4 c/ 15 … Q-283 = φ6,0 c/ 10)
+- [x] **Nervuras de travamento** transversais: 2 barras embaixo + 1 em cima
+- [x] **Direção** de cada armadura em relação às vigotas (longitudinal,
+  transversal, duas direções), peso por linha, total e kg/m² por painel
+
+**Onde aparece**
+- [x] **Resultados → Lajes**: lista de armaduras por função, por planta e painel
+- [x] **Prancha "Armação de lajes"**: planta de montagem (vigotas, sentido,
+  negativas com faixa de distribuição, nervuras NT), **corte transversal
+  ampliado** (sapata, enchimento, capa, treliça, tela, cotas) e **corte
+  longitudinal junto ao apoio** (alcance e dobra da negativa), mais a lista
+- [x] **Visualização 3D → Armaduras → Lajes treliçadas**: seis camadas com cores
+  próprias (treliças, positivas, negativas, tela, travamento, contorno das
+  vigotas), na cota e na bitola reais; clicar numa barra mostra a posição N, a
+  bitola e o comprimento; "ver só esta laje"
+- [ ] Enchimento como bloco sólido no 3D (hoje: o vão entre os contornos das
+  nervuras) e furos recortando vigotas e tela
+- [ ] Emendas dos painéis de tela e traspasse de vigotas em vãos maiores que o
+  comprimento de fábrica
+- [ ] Armaduras das lajes maciças e nervuradas in loco na vista 3D
+
 ## v0.2.72 — Issue #43 (partes 1 e 2): mover, copiar e rotacionar com ponto-base + referências a objetos
 
 > Pedido de quem vem do AutoCAD: transformar a seleção com ponto-base e valores

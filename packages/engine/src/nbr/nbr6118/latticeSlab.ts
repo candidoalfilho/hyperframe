@@ -258,6 +258,9 @@ export interface LatticeDesignOutput {
     asMin: number
     /** "2 φ8 (inf.) + 1 φ6,3 (sup.)" */
     bars: string
+    /** bitola das 2 barras inferiores e da barra superior, m */
+    phiBottom: number
+    phiTop: number
     /** comprimento de cada nervura = largura do painel, m (null se desconhecida) */
     length: number | null
   }
@@ -704,6 +707,10 @@ export function designLatticeSlab(inp: LatticeDesignInput): LatticeDesignOutput 
       positions: br.positions,
       asMin: brAsMin,
       bars: brBars,
+      // bitolas em número (para o detalhamento e o 3D): inferior pela As,mín da
+      // NBR 6118 tab. 17.3 (acima); superior construtiva de φ6,3 (porta-estribo)
+      phiBottom: brPhi,
+      phiTop: 0.0063,
       length: inp.width && inp.width > 0 ? inp.width : null,
     },
     detail,

@@ -3,6 +3,9 @@ import type { SlabDesignResultItem } from '../analysis/types'
 import type { Drawing, DrawingPrimitive } from './types'
 import { boundsOfPrimitives } from './formwork'
 import { polygonCentroid } from '../geometry/geometry'
+import { coverFor } from '../nbr/nbr6118/materials'
+import { buildLatticeLayouts, type LatticeLayout } from '../design/latticeLayout'
+import { latticeDetailKey, latticeDetailPrims, latticeListPrims, latticePlanPrims } from './latticeSlab'
 
 /**
  * ARMAÇÃO DE LAJES EM PLANTA (executiva, prática usual de escritório):
@@ -118,9 +121,24 @@ export function buildSlabRebarDrawing(
     infos.push({ slab, item, uA, centroid: polygonCentroid(slab.polygon) })
   }
 
+  // ---- treliçadas: detalhamento de montagem (issue #34)
+  const layouts = buildLatticeLayouts(plan, slabDesign, coverFor(project.settings.caa).slab)
+  const layoutOf = new Map<string, LatticeLayout>(layouts.map((l) => [l.slabId, l]))
+  /** apoios da treliçada cuja negativa sai pela regra geral (vizinha maciça mais armada) */
+  const skipEnds = new Map<string, Set<'inicio' | 'fim'>>()
+  /** o painel treliçado detalha a própria negativa nesta borda? (vigotas ⟂ à borda) */
+  const latticeEnd = (info: SlabInfo, n: Vec2, mid: Vec2) => {
+    const l = layoutOf.get(info.slab.id)
+    if (!l || Math.abs(n.x * l.u.x + n.y * l.u.y) < 0.7) return null
+    const s = (q: Vec2) => q.x * l.u.x + q.y * l.u.y
+    const side = s(mid) < s(info.centroid) ? 'min' : 'max'
+    return l.negatives.find((ng) => ng.side === side) ?? null
+  }
+
   // ---- positivas: uma barra representativa por direção ----
   for (const info of infos) {
     const { slab, item, centroid } = info
+    if (layoutOf.has(slab.id)) continue // a treliçada tem planta de montagem própria
     const uA = item.gridDesign ? { x: 1, y: 0 } : info.uA
     const uB = perp(uA)
     const extA = extentAlong(slab.polygon, uA)
@@ -212,6 +230,20 @@ export function buildSlabRebarDrawing(
           let spec = sp1.asSupport >= sp2.asSupport ? sp1.support : sp2.support
           if (spec === '—') spec = sp1.support !== '—' ? sp1.support : sp2.support
           if (spec === '—') continue // sem negativa (ambas biapoiadas no método)
+          // treliçada com vigotas chegando nesta borda: a negativa é a do
+          // detalhamento do painel, salvo se a vizinha pedir armadura maior
+          const ng1 = latticeEnd(s1, n, mid)
+          const ng2 = latticeEnd(s2, n, mid)
+          if (ng1 || ng2) {
+            if (ng1 && ng2) continue
+            const lat = ng1 ? sp1 : sp2
+            const oth = ng1 ? sp2 : sp1
+            if (oth.asSupport <= lat.asSupport + 1e-12) continue
+            const owner = ng1 ? s1 : s2
+            const set = skipEnds.get(owner.slab.id) ?? new Set()
+            set.add((ng1 ?? ng2)!.end)
+            skipEnds.set(owner.slab.id, set)
+          }
 
           const ext1 = 0.25 * l1 * side1
           const ext2 = 0.25 * l2 * -side1
@@ -243,6 +275,8 @@ export function buildSlabRebarDrawing(
     }
   }
 
+  for (const l of layouts) prims.push(...latticePlanPrims(l, skipEnds.get(l.slabId)))
+
   const b0 = boundsOfPrimitives(prims, 0)
   const notes = [
     `${title} — armadura POSITIVA na face inferior (barra representativa por direção; distribuir no vão inteiro com o passo indicado);`,
@@ -259,5 +293,35 @@ export function buildSlabRebarDrawing(
       layer: 'TEXTOS',
     })
   })
+  // ---- treliçadas: cortes ampliados ao lado da planta e, embaixo, a lista por função
+  if (layouts.length > 0) {
+    // um detalhe por composição da seção (painéis iguais dividem o mesmo corte)
+    const byKey = new Map<string, LatticeLayout[]>()
+    for (const l of layouts) {
+      const k = latticeDetailKey(l)
+      byKey.set(k, [...(byKey.get(k) ?? []), l])
+    }
+    const xDet = boundsOfPrimitives(prims, 0).maxX + 2.2
+    let yDet = b0.maxY
+    for (const group of byKey.values()) {
+      // o corte mostra o painel mais armado do grupo
+      const l = [...group].sort((m, n) => n.kgPerM2 - m.kgPerM2)[0]
+      const names = group.map((g) => g.name)
+      const det = latticeDetailPrims(l, { x: xDet, y: yDet - 0.82 - l.section.h * 5 }, names, 5, group.length > 1)
+      prims.push(...det.prims)
+      yDet -= det.height + 0.8
+    }
+    let y = Math.min(b0.minY - 0.5 - notes.length * 0.3, yDet) - 0.5
+    prims.push({
+      kind: 'text',
+      x: b0.minX,
+      y,
+      text: 'Lajes treliçadas: vigotas pelo eixo, de apoio a apoio; escoramento e contraflecha conforme o fabricante. Nervura de travamento (NT): transversal às vigotas, concretada com a capa.',
+      height: 0.13,
+      layer: 'TEXTOS',
+    })
+    y -= 0.7
+    prims.push(...latticeListPrims(layouts, { x: b0.minX, y }).prims)
+  }
   return { title, primitives: prims, bounds: boundsOfPrimitives(prims, 1) }
 }

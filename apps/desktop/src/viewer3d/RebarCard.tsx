@@ -10,6 +10,7 @@ import { REBAR_COLOR, phiLabel } from './rebarGeometry'
 
 /** "Viga V3 · vão 2" / "Pilar P4 · tramo 1" */
 export function rebarElementLabel(g: Pick<RebarGroup3D, 'elementKind' | 'elementName' | 'spanIndex'>): string {
+  if (g.elementKind === 'slab') return `Laje treliçada ${g.elementName}`
   return g.elementKind === 'beam'
     ? `Viga ${g.elementName} · vão ${g.spanIndex + 1}`
     : `Pilar ${g.elementName} · tramo ${g.spanIndex + 1}`
@@ -17,6 +18,8 @@ export function rebarElementLabel(g: Pick<RebarGroup3D, 'elementKind' | 'element
 
 /** "3 Ø 12,5 · C = 420 cm" */
 export function rebarSpecLabel(g: Pick<RebarGroup3D, 'n' | 'phi' | 'unitLength'>): string {
+  // contorno de concreto (vigota): não tem bitola
+  if (!(g.phi > 0)) return `${g.n} ${g.n === 1 ? 'peça' : 'peças'} · C = ${Math.round(g.unitLength * 100)} cm`
   return `${g.n} Ø ${phiLabel(g.phi)} · C = ${Math.round(g.unitLength * 100)} cm`
 }
 
@@ -38,7 +41,7 @@ export default function RebarCard({
   onIsolate: (on: boolean) => void
   onClose: () => void
 }) {
-  const kind = group.elementKind === 'beam' ? 'viga' : 'pilar'
+  const only = group.elementKind === 'beam' ? 'esta viga' : group.elementKind === 'slab' ? 'esta laje' : 'este pilar'
   return (
     <div
       data-testid="rebar-card"
@@ -84,7 +87,7 @@ export default function RebarCard({
       )}
       <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
         <button className="btn" style={{ height: 24, fontSize: 11 }} onClick={() => onIsolate(!isolated)}>
-          {isolated ? 'Ver todos os elementos' : `Ver só ${kind === 'viga' ? 'esta viga' : 'este pilar'}`}
+          {isolated ? 'Ver todos os elementos' : `Ver só ${only}`}
         </button>
       </div>
     </div>
