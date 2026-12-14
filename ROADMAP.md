@@ -868,6 +868,36 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.74 — Issue #44: cotas temporárias editáveis na planta
+
+> Pedido do Eng. Carlos, no espírito das cotas temporárias do Revit: ver as
+> medidas do elemento selecionado e mudá-las ali mesmo, sem ir ao painel.
+
+- [x] **Pilar selecionado**: distância, nos quatro sentidos, até o eixo ou o
+  pilar mais próximo na mesma faixa, e as duas dimensões da seção (ou o
+  diâmetro). Clicar no valor abre o campo; Enter aplica, Tab aplica e vai à
+  cota seguinte, Esc cancela
+- [x] **Viga selecionada**: comprimento de cada trecho, largura e, na viga
+  reta, a distância de cada lado até o eixo ou a viga paralela mais próxima
+- [x] **Editar move ou redimensiona**: a referência fica parada e o elemento
+  anda a diferença, levando o que chega nele (como no arrastar). No
+  comprimento da viga o início fica fixo e o fim anda — com o pilar que
+  estiver sob ele; se só o fim estiver em pilar, anda o início livre. Cada
+  edição é um passo de desfazer
+- [x] **Referência da medida**: entre eixos e centros ou entre faces (barra
+  inferior, ao lado de "cotas"); a escolha fica salva
+- [x] **Ao inserir pilar**: prévia das distâncias de onde ele vai cair
+- [x] **Ao lançar viga, parede, muro ou região**: depois do 1º ponto, digitar
+  o comprimento do trecho — o vértice cai a essa distância na direção do cursor
+- [x] Barra inferior não quebra mais linha em janela estreita (a dica da
+  ferramenta cede com reticências)
+- [ ] Cotas temporárias de laje, região de carga e parede (hoje: só o
+  comprimento dos lados, sem edição); altura da viga (não aparece em planta)
+- [ ] Escolher a referência de cada cota arrastando a linha de chamada para
+  outro elemento, como no Revit
+- [ ] Cotas temporárias durante o arrastar (hoje: mover e depois ajustar o
+  valor, ou a ferramenta Mover com distância digitada)
+
 ## v0.2.73 — Issue #34: detalhamento das lajes treliçadas por função + armaduras da laje no 3D
 
 > Pedido do Eng. Carlos: separar as armaduras da treliçada pela função e pela

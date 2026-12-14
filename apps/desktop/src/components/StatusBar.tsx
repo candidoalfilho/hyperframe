@@ -53,7 +53,9 @@ export default function StatusBar() {
       <span>
         {cursor ? `x ${cursor.x.toFixed(2)} m · y ${cursor.y.toFixed(2)} m` : '—'}
       </span>
-      <span className="faint">{toolHints[tool]}</span>
+      <span className="faint statusbar-hint" title={toolHints[tool]}>
+        {toolHints[tool]}
+      </span>
       <span className="spacer" />
       {analysisStatus === 'error' && (
         <span style={{ color: 'var(--err)' }}>Erro: {analysisError}</span>

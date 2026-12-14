@@ -65,6 +65,8 @@ import {
 } from './align'
 import { copyInProject, rotateInProject } from './transform'
 import { DEFAULT_SNAP_MODES, SNAP_KINDS, type SnapKind, type SnapModes } from '../editor2d/snap'
+import type { TempDim, TempDimSettings } from '../editor2d/tempDims'
+import { applyTempDim } from './tempDimEdit'
 
 /** elementos efetivamente selecionados (seleção múltipla válida ou a simples) */
 export function selectedRefs(s: { selection: ElementRef | null; multi: ElementRef[] }): ElementRef[] {
@@ -128,6 +130,37 @@ function readInitialOsnap(): OsnapSettings {
 function saveOsnap(v: OsnapSettings): void {
   try {
     localStorage.setItem(OSNAP_KEY, JSON.stringify(v))
+  } catch {
+    // sem armazenamento: vale só nesta sessão
+  }
+}
+
+const TEMP_DIMS_KEY = 'hyperframe.tempdims.v1'
+
+export function readTempDims(raw: string | null): TempDimSettings {
+  const base: TempDimSettings = { on: true, mode: 'centro' }
+  if (!raw) return base
+  try {
+    const v = JSON.parse(raw) as Partial<TempDimSettings>
+    if (typeof v.on === 'boolean') base.on = v.on
+    if (v.mode === 'centro' || v.mode === 'face') base.mode = v.mode
+  } catch {
+    // preferência corrompida: fica o padrão
+  }
+  return base
+}
+
+function readInitialTempDims(): TempDimSettings {
+  try {
+    return readTempDims(localStorage.getItem(TEMP_DIMS_KEY))
+  } catch {
+    return readTempDims(null)
+  }
+}
+
+function saveTempDims(v: TempDimSettings): void {
+  try {
+    localStorage.setItem(TEMP_DIMS_KEY, JSON.stringify(v))
   } catch {
     // sem armazenamento: vale só nesta sessão
   }
@@ -279,6 +312,8 @@ export interface HFState {
   ortho: boolean
   /** referências a objetos (F3) */
   osnap: OsnapSettings
+  /** cotas temporárias da seleção (issue #44): ligadas e de onde medem */
+  tempDims: TempDimSettings
   /** proposta do Copiloto em pré-visualização (aprovação pendente) */
   aiGhost: AiGhost | null
 
@@ -322,6 +357,16 @@ export interface HFState {
   setTool: (t: Tool) => void
   setOrtho: (v: boolean) => void
   setOsnap: (patch: { on?: boolean; modes?: Partial<Record<SnapKind, boolean>> }) => void
+  setTempDims: (patch: Partial<TempDimSettings>) => void
+  /**
+   * Novo valor (m) para uma cota temporária do elemento. 'same' = nada mudou;
+   * 'invalid' = valor fora dos limites; 'duplicate' = pilar cairia sobre outro.
+   */
+  editTempDim: (
+    ref: { kind: 'column' | 'beam'; id: string },
+    dim: Pick<TempDim, 'value' | 'edit'>,
+    value: number,
+  ) => 'ok' | 'same' | 'invalid' | 'duplicate'
   setViewMode: (v: ViewMode) => void
   setActiveLevel: (id: string) => void
   select: (ref: ElementRef | null) => void
@@ -612,6 +657,7 @@ export const useStore = create<HFState>()(
       hoverRef: null,
       ortho: false,
       osnap: readInitialOsnap(),
+      tempDims: readInitialTempDims(),
       aiGhost: null,
       theme: readInitialTheme(),
       welcomeOpen: true,
@@ -810,6 +856,19 @@ export const useStore = create<HFState>()(
       // ---- ui ----
       setTool: (tool) => set({ tool }),
       setOrtho: (ortho) => set({ ortho }),
+      setTempDims: (patch) => {
+        const tempDims = { ...get().tempDims, ...patch }
+        saveTempDims(tempDims)
+        set({ tempDims })
+      },
+      editTempDim: (ref, dim, value) => {
+        const s = get()
+        const planId = s.project.levels.find((l) => l.id === s.activeLevelId)?.planId ?? null
+        const next = applyTempDim(s.project, planId, ref, dim, value)
+        if (typeof next === 'string') return next
+        set({ project: next, dirty: true, results: null, analysisStatus: 'idle' })
+        return 'ok'
+      },
       setOsnap: (patch) => {
         const cur = get().osnap
         const next: OsnapSettings = {

@@ -57,6 +57,9 @@ import FoundationsLayer from './layers/FoundationsLayer'
 import PreviewLayer, { type CursorSnap } from './layers/PreviewLayer'
 import GhostLayer from './layers/GhostLayer'
 import SelectionOverlay from './layers/SelectionOverlay'
+import TempDimsLayer, { tempDimLabelPos } from './layers/TempDimsLayer'
+import { beamTempDims, columnTempDims, parseTempDim, tempDimText, type TempDim } from './tempDims'
+import { centerFromAnchor } from '../store/align'
 import RetainingWallsLayer from './layers/RetainingWallsLayer'
 import MeasureLayer from './layers/MeasureLayer'
 import RigidArmsLayer from './layers/RigidArmsLayer'
@@ -468,6 +471,9 @@ export default function Editor2D() {
         t !== 'dim'
       )
         return
+      // dentro de um campo (comprimento digitado), Enter e Esc são do campo
+      const el = e.target as HTMLElement
+      if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return
       if (e.key === 'Escape' && chainRef.current.length > 0) {
         e.preventDefault()
         e.stopPropagation()
@@ -1148,6 +1154,127 @@ export default function Editor2D() {
 
   // seleção múltipla efetiva (ignora um `multi` antigo que não contém a seleção)
   const groupRefs = useMemo(() => selectedRefs({ selection, multi }), [selection, multi])
+
+  // ---- cotas temporárias (issue #44) ----
+  const tempCfg = useStore((s) => s.tempDims)
+  /** cota em edição: id + texto do campo */
+  const [tdEdit, setTdEdit] = useState<{ id: string; text: string } | null>(null)
+  const tdRef =
+    tool === 'select' && groupRefs.length === 1 && selection && (selection.kind === 'column' || selection.kind === 'beam')
+      ? (selection as { kind: 'column' | 'beam'; id: string })
+      : null
+  const tempDims = useMemo<TempDim[]>(() => {
+    if (!tempCfg.on || !tdRef || dragGhosts.length > 0) return []
+    if (tdRef.kind === 'column') {
+      const c = columns.find((x) => x.id === tdRef.id)
+      return c ? columnTempDims(c, columns, grid, tempCfg.mode) : []
+    }
+    const b = plan?.beams.find((x) => x.id === tdRef.id)
+    return b && plan ? beamTempDims(b, plan, grid, tempCfg.mode) : []
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tempCfg, tdRef?.kind, tdRef?.id, columns, plan, grid, dragGhosts.length])
+  /** prévia ao inserir pilar: as distâncias de onde ele vai cair */
+  const insertDims = useMemo<TempDim[]>(() => {
+    if (!tempCfg.on || tool !== 'column' || !cursorSnap) return []
+    const ghost = {
+      id: '',
+      name: '',
+      section: defaults.columnSection,
+      rotationDeg: defaults.columnRotation,
+      pos: centerFromAnchor(
+        { section: defaults.columnSection, rotationDeg: defaults.columnRotation },
+        defaults.columnAnchor ?? 'c',
+        cursorSnap.point,
+      ),
+    }
+    return columnTempDims(ghost, columns, grid, tempCfg.mode, { section: false })
+  }, [tempCfg, tool, cursorSnap, defaults.columnSection, defaults.columnRotation, defaults.columnAnchor, columns, grid])
+  // a edição não sobrevive à troca de seleção, de ferramenta ou de modo
+  useEffect(() => setTdEdit(null), [tdRef?.kind, tdRef?.id, tool, tempCfg.mode, tempCfg.on])
+  const tdEditing = tdEdit ? (tempDims.find((d) => d.id === tdEdit.id) ?? null) : null
+  const openTempDim = (id: string) => {
+    const d = tempDims.find((x) => x.id === id)
+    if (d) setTdEdit({ id, text: tempDimText(d.value, d.unit) })
+  }
+  /** aplica o valor do campo; `next` = segue para a cota seguinte (Tab) */
+  const commitTempDim = (next: boolean) => {
+    if (!tdEdit || !tdEditing || !tdRef) return
+    const v = parseTempDim(tdEdit.text, tdEditing.unit)
+    if (v === null) {
+      showToast('Digite um número maior que zero')
+      return
+    }
+    const r = useStore.getState().editTempDim(tdRef, tdEditing, v)
+    if (r === 'invalid') {
+      showToast('Valor fora do intervalo aceito para esta medida')
+      return
+    }
+    if (r === 'duplicate') {
+      showToast('Já existe um pilar nessa posição')
+      return
+    }
+    if (!next) {
+      setTdEdit(null)
+      return
+    }
+    const i = tempDims.findIndex((d) => d.id === tdEdit.id)
+    const nx = tempDims[(i + 1) % tempDims.length]
+    // os valores mudaram com a edição: o texto da próxima é lido depois de redesenhar
+    setTdEdit(nx ? { id: nx.id, text: '' } : null)
+  }
+  // Tab chega na próxima cota sem texto: preenche com o valor já atualizado
+  const tdInput = useRef<HTMLInputElement>(null)
+  /** o campo é o mesmo (continua com o foco): falta selecionar o valor novo */
+  const tdSelectPending = useRef(false)
+  useEffect(() => {
+    if (tdEdit && tdEdit.text === '' && tdEditing) {
+      tdSelectPending.current = true
+      setTdEdit({ id: tdEdit.id, text: tempDimText(tdEditing.value, tdEditing.unit) })
+    } else if (tdEdit && tdEdit.text !== '' && tdSelectPending.current) {
+      // só depois de o valor estar no campo: o que for digitado sobrescreve
+      tdSelectPending.current = false
+      tdInput.current?.select()
+    }
+  }, [tdEdit, tdEditing])
+
+  // ---- comprimento digitado ao lançar viga, parede, muro ou região (issue #44) ----
+  const [chainLen, setChainLen] = useState('')
+  const chainLenOn = (tool === 'beam' || tool === 'mwall' || tool === 'rwall' || tool === 'region') && chain.length > 0
+  useEffect(() => {
+    if (!chainLenOn) setChainLen('')
+  }, [chainLenOn])
+  const cursorSnapRef = useRef(cursorSnap)
+  cursorSnapRef.current = cursorSnap
+  /** próximo vértice a `L` metros do último, na direção em que o cursor está */
+  const commitChainLen = () => {
+    const L = parseTempDim(chainLen, 'm')
+    const last = chainRef.current[chainRef.current.length - 1]
+    const cur = cursorSnapRef.current?.point
+    if (L === null) {
+      showToast('Digite um comprimento maior que zero')
+      return
+    }
+    if (!last || !cur || dist(last, cur) < 1e-6) {
+      showToast('Aponte a direção com o cursor e digite o comprimento')
+      return
+    }
+    const d = dist(last, cur)
+    const r6 = (v: number) => Math.round(v * 1e6) / 1e6 + 0
+    setChain((c) => [...c, { x: r6(last.x + ((cur.x - last.x) / d) * L), y: r6(last.y + ((cur.y - last.y) / d) * L) }])
+    setChainLen('')
+  }
+  // número digitado sobre a planta vai para o campo (foco no keydown, sem preventDefault)
+  useEffect(() => {
+    if (!chainLenOn) return
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (/^[0-9.,]$/.test(e.key)) document.querySelector<HTMLInputElement>('input[data-chain-len]')?.focus()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [chainLenOn])
   const selRetaining = useMemo(
     () => groupRefs.filter((r) => r.kind === 'retainingWall').map((r) => r.id),
     [groupRefs],
@@ -1402,12 +1529,15 @@ export default function Editor2D() {
           )}
           <SelectionOverlay
             refs={groupRefs.length > 1 ? groupRefs : []}
-            single={groupRefs.length > 1 ? null : selection}
+            // com as cotas temporárias ligadas, o comprimento da viga é o editável
+            single={groupRefs.length > 1 || (tempDims.length > 0 && selection?.kind === 'beam') ? null : selection}
             columns={columns}
             plan={plan}
             k={vp.k}
             marquee={marquee}
           />
+          <TempDimsLayer dims={tempDims} k={vp.k} editingId={tdEdit?.id ?? null} onPick={openTempDim} />
+          {insertDims.length > 0 && <TempDimsLayer dims={insertDims} k={vp.k} editingId={null} readOnly />}
           {tool === 'measure' && (
             <MeasureLayer
               points={chain}
@@ -1547,6 +1677,118 @@ export default function Editor2D() {
             Este nível não possui planta editável — selecione um pavimento.
           </div>
         </div>
+      )}
+
+      {tdEdit && tdEditing && (() => {
+        const pos = tempDimLabelPos(tdEditing, vp.k)
+        return (
+          <div
+            data-testid="tempdim-editor"
+            style={{
+              position: 'absolute',
+              left: vp.ox + pos.x,
+              top: vp.oy + pos.y,
+              transform: 'translate(-50%, -50%)',
+              zIndex: 6,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              background: 'var(--bg-1)',
+              border: '1px solid var(--sel)',
+              borderRadius: 6,
+              padding: '2px 6px',
+              boxShadow: 'var(--shadow)',
+            }}
+          >
+            <input
+              ref={tdInput}
+              autoFocus
+              className="input"
+              aria-label={`Cota temporária — ${tdEditing.title}`}
+              title={`${tdEditing.title} · Enter aplica · Tab aplica e vai à próxima · Esc cancela`}
+              inputMode="decimal"
+              value={tdEdit.text}
+              style={{ width: 64, height: 22, fontFamily: 'var(--mono)', fontSize: 12, textAlign: 'right' }}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => setTdEdit({ id: tdEdit.id, text: e.target.value })}
+              onBlur={() => setTdEdit(null)}
+              onKeyDown={(e) => {
+                e.stopPropagation()
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  commitTempDim(false)
+                } else if (e.key === 'Tab') {
+                  e.preventDefault()
+                  commitTempDim(true)
+                } else if (e.key === 'Escape') {
+                  e.preventDefault()
+                  setTdEdit(null)
+                }
+              }}
+            />
+            <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>{tdEditing.unit}</span>
+          </div>
+        )
+      })()}
+
+      {chainLenOn && (
+        <label
+          data-testid="chain-length"
+          title="Aponte a direção com o cursor, digite o comprimento do trecho e tecle Enter"
+          style={{
+            position: 'absolute',
+            top: 10,
+            left: 60,
+            right: 60,
+            margin: '0 auto',
+            width: 'fit-content',
+            zIndex: 4,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            background: 'var(--bg-1)',
+            border: '1px solid var(--border-strong)',
+            borderRadius: 8,
+            padding: '5px 10px',
+            fontSize: 12,
+            boxShadow: 'var(--shadow)',
+          }}
+        >
+          <span style={{ color: 'var(--text-dim)' }}>Comprimento</span>
+          <input
+            data-chain-len=""
+            className="input"
+            aria-label="Comprimento do trecho"
+            inputMode="decimal"
+            placeholder={(() => {
+              const last = chain[chain.length - 1]
+              return cursorSnap && last ? tempDimText(dist(last, cursorSnap.point), 'm') : ''
+            })()}
+            value={chainLen}
+            style={{ width: 72, height: 22, fontFamily: 'var(--mono)', fontSize: 12, textAlign: 'right' }}
+            onChange={(e) => setChainLen(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                e.stopPropagation()
+                // campo vazio: Enter conclui o traçado, como na planta
+                if (chainLen.trim() === '') {
+                  e.currentTarget.blur()
+                  finishChain()
+                } else commitChainLen()
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                if (chainLen !== '') setChainLen('')
+                else {
+                  e.currentTarget.blur()
+                  setChain([])
+                }
+              }
+            }}
+          />
+          <span style={{ color: 'var(--text-dim)' }}>m · Enter</span>
+        </label>
       )}
 
       {toast && (

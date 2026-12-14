@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore, type OsnapSettings } from '../store'
 import { SNAP_KINDS, SNAP_LABEL, type SnapKind } from '../editor2d/snap'
+import { TEMP_DIM_MODE_LABEL, type TempDimMode } from '../editor2d/tempDims'
 
 /**
  * Auxílios de desenho na barra inferior (issue #43): ORTO (F8) e referências
@@ -57,6 +58,8 @@ export default function DraftAids() {
   const osnap = useStore((s) => s.osnap)
   const setOrtho = useStore((s) => s.setOrtho)
   const setOsnap = useStore((s) => s.setOsnap)
+  const tempDims = useStore((s) => s.tempDims)
+  const setTempDims = useStore((s) => s.setTempDims)
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLSpanElement>(null)
 
@@ -112,6 +115,29 @@ export default function DraftAids() {
           />
         )}
       </span>
+      <button
+        className={`statusbar-btn ${tempDims.on ? 'active' : ''}`}
+        title="Cotas temporárias — ao selecionar um pilar ou uma viga, mostra as distâncias, o comprimento e a seção; clique no valor para editar"
+        onClick={() => setTempDims({ on: !tempDims.on })}
+      >
+        {tempDims.on ? '● cotas' : '○ cotas'}
+      </button>
+      {tempDims.on && (
+        <select
+          className="statusbar-btn"
+          aria-label="Referência das cotas temporárias"
+          title={`De onde as cotas temporárias medem — ${TEMP_DIM_MODE_LABEL[tempDims.mode].hint}`}
+          value={tempDims.mode}
+          style={{ padding: '1px 2px' }}
+          onChange={(e) => setTempDims({ mode: e.target.value as TempDimMode })}
+        >
+          {(Object.keys(TEMP_DIM_MODE_LABEL) as TempDimMode[]).map((m) => (
+            <option key={m} value={m}>
+              {TEMP_DIM_MODE_LABEL[m].short}
+            </option>
+          ))}
+        </select>
+      )}
     </>
   )
 }

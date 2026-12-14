@@ -5,7 +5,7 @@ macOS + Windows (Tauri) e navegador. Alternativa moderna e aberta aos softwares
 estruturais tradicionais do mercado — **100% open source**, com binários por
 sistema e código-fonte no site.
 
-![status](https://img.shields.io/badge/vers%C3%A3o-0.2.73-orange) ![tests](https://img.shields.io/badge/testes-1201%20passando-brightgreen)
+![status](https://img.shields.io/badge/vers%C3%A3o-0.2.74-orange) ![tests](https://img.shields.io/badge/testes-1226%20passando-brightgreen)
 
 ## O que já faz (v0.2.52)
 
@@ -19,7 +19,10 @@ sistema e código-fonte no site.
   plantas de forma** (térreo ≠ tipo ≠ cobertura), **mover, copiar e rotacionar com
   ponto-base e valores digitados** (Shift+M/C/R; várias cópias, ORTO), **referências a
   objetos** que se ligam uma a uma (extremidade, ponto médio, centro, interseção,
-  perpendicular, extensão, paralela… — F3) — com undo/redo, atalhos e **verificação
+  perpendicular, extensão, paralela… — F3), **cotas temporárias editáveis** (ao selecionar
+  um pilar ou uma viga: distância até o eixo, pilar ou viga vizinhos, comprimento e seção —
+  clicar no valor e digitar move ou redimensiona; medida entre eixos ou entre faces) e
+  **comprimento digitado** ao lançar vigas — com undo/redo, atalhos e **verificação
   de consistência** (avisos graves/médios/leves antes da análise)
 - **3D sincronizado**: seleção cruzada 2D↔3D, isolamento de pavimento, sombras, deformada
   (interpolação de Hermite), diagramas N/My/Mz em fita sobre as barras, **armaduras de
