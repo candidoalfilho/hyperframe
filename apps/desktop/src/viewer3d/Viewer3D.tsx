@@ -8,6 +8,7 @@ import { computeBounds, NO_RAYCAST } from './coords'
 import Building from './Building'
 import DeformedShape from './DeformedShape'
 import DiagramRibbons from './DiagramRibbons'
+import DiagramLegend from './DiagramLegend'
 import ControlPanel from './ControlPanel'
 import Rebar3D from './Rebar3D'
 import RebarCard, { rebarAnchorSlot } from './RebarCard'
@@ -159,6 +160,7 @@ export default function Viewer3D() {
       </Canvas>
 
       <ControlPanel />
+      <DiagramLegend />
 
       {showRebar && results && rebarGroup && (
         <RebarCard

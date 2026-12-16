@@ -5,7 +5,7 @@ macOS + Windows (Tauri) e navegador. Alternativa moderna e aberta aos softwares
 estruturais tradicionais do mercado — **100% open source**, com binários por
 sistema e código-fonte no site.
 
-![status](https://img.shields.io/badge/vers%C3%A3o-0.2.77-orange) ![tests](https://img.shields.io/badge/testes-1314%20passando-brightgreen)
+![status](https://img.shields.io/badge/vers%C3%A3o-0.2.78-orange) ![tests](https://img.shields.io/badge/testes-1333%20passando-brightgreen)
 
 ## O que já faz (v0.2.52)
 
@@ -25,7 +25,8 @@ sistema e código-fonte no site.
   **comprimento digitado** ao lançar vigas — com undo/redo, atalhos e **verificação
   de consistência** (avisos graves/médios/leves antes da análise)
 - **3D sincronizado**: seleção cruzada 2D↔3D, isolamento de pavimento, sombras, deformada
-  (interpolação de Hermite), diagramas N/My/Mz em fita sobre as barras, **armaduras de
+  (interpolação de Hermite), diagramas N/My/Mz em fita sobre as barras (momentos no lado tracionado, com legenda
+  e valores de máximo e mínimo do elemento selecionado), **armaduras de
   vigas, pilares e lajes treliçadas em 3D** (cores por categoria; clicar na barra mostra
   posição, bitola, comprimento e a linha do quadro de ferros — e, nas barras de viga, a
   **ancoragem no apoio** para editar ali mesmo; na treliçada: banzos e
