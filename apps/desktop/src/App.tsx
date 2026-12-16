@@ -12,7 +12,7 @@ import {
 import TopBar from './components/TopBar'
 import ToolBar from './components/ToolBar'
 import StatusBar from './components/StatusBar'
-import Editor2D from './editor2d/Editor2D'
+import PlanArea from './editor2d/PlanArea'
 import Viewer3D from './viewer3d/Viewer3D'
 import InspectorPanel from './panels/InspectorPanel'
 import ResultsPanel from './panels/ResultsPanel'
@@ -338,7 +338,7 @@ export default function App() {
         <div className="view-area">
           {(viewMode === 'plan' || viewMode === 'split') && (
             <div className="view-half">
-              <Editor2D />
+              <PlanArea />
             </div>
           )}
           {(viewMode === '3d' || viewMode === 'split') && (
