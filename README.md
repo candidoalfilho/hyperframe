@@ -5,7 +5,7 @@ macOS + Windows (Tauri) e navegador. Alternativa moderna e aberta aos softwares
 estruturais tradicionais do mercado — **100% open source**, com binários por
 sistema e código-fonte no site.
 
-![status](https://img.shields.io/badge/vers%C3%A3o-0.2.78-orange) ![tests](https://img.shields.io/badge/testes-1333%20passando-brightgreen)
+![status](https://img.shields.io/badge/vers%C3%A3o-0.2.79-orange) ![tests](https://img.shields.io/badge/testes-1352%20passando-brightgreen)
 
 ## O que já faz (v0.2.52)
 
@@ -100,7 +100,7 @@ sistema e código-fonte no site.
   tabular p/ vigas e lajes, método analítico p/ pilares — aba própria e relatório
 - **Pranchas e detalhamento**: planta de forma (cotas entre eixos), **corte
   esquemático** (níveis, pilares, vigas seccionadas e pé-direito cotado), **planta de
-  cargas**, **ARMAÇÃO DE LAJES em planta** (positivas por direção com φ c/ s e comprimento; negativas sobre apoios contínuos com 0,25·ℓ p/ cada lado — Marcus, nervurada e grelha), **armação de vigas executiva** (ganchos desenhados, **cortes pelo diagrama
+  cargas**, **ARMAÇÃO DE LAJES em planta** (positivas por direção com φ c/ s e comprimento; negativas sobre apoios contínuos com 0,25·ℓ p/ cada lado — Marcus, nervurada e grelha; vazios de escada e furos com contorno, barras fora da abertura e reforço de borda e de canto), **armação de vigas executiva** (ganchos desenhados, **cortes pelo diagrama
   real** com decalagem al §17.4.2.2 e escalonamento, **emendas por traspasse** §9.5.2,
   estribos na distribuição real — **passo uniforme ou variável por faixas**, com os trechos cotados —, **QUADRO DE FERROS** por posição e **editor de
   armaduras** com aviso de As insuficiente e **ancoragem editável por ponta de barra** — reta ou gancho a 90°, 135° ou 180°, comprimento a partir da face do apoio e ponta reta, com o exigido (§9.4.2.5, §18.3.2.4.1), o que cabe no apoio e a zona de aderência (§9.3.1) verificados na hora), seções de pilares, **PILAR EXECUTIVO em elevação** (arranques da fundação, emendas por traspasse em cada pavimento §9.5.2, estribos na distribuição real por tramo, cotas de nível/pé-direito, seção com barras e quadro de ferros do pilar) —

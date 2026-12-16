@@ -1510,16 +1510,31 @@ export function slabOpeningsArea(plan: FloorPlan, slab: Slab): number {
   return a
 }
 
-/** polígonos de furo recortados pela laje (p/ visualização/desenho) */
-export function slabOpeningPolygons(plan: FloorPlan, slab: Slab): Vec2[][] {
+/** abertura de uma laje: a região que a provoca e o polígono recortado pela laje */
+export interface SlabOpening {
+  regionId: string
+  /** nome da região (ESC1, F1…) */
+  name: string
+  kind: 'escada' | 'furo'
+  polygon: Vec2[]
+}
+
+/** aberturas (furos e vãos de escada) que caem sobre a laje, recortadas por ela */
+export function slabOpenings(plan: FloorPlan, slab: Slab): SlabOpening[] {
   const clip = convexClipOf(slab)
-  const out: Vec2[][] = []
+  const out: SlabOpening[] = []
   for (const region of plan.loadRegions ?? []) {
     if (!regionOpensSlab(region)) continue
     const cut = clipPolygon(region.polygon, clip)
-    if (cut.length >= 3 && polygonArea(cut) > 1e-4) out.push(cut)
+    if (cut.length >= 3 && polygonArea(cut) > 1e-4)
+      out.push({ regionId: region.id, name: region.name, kind: region.kind === 'furo' ? 'furo' : 'escada', polygon: cut })
   }
   return out
+}
+
+/** polígonos de furo recortados pela laje (p/ visualização/desenho) */
+export function slabOpeningPolygons(plan: FloorPlan, slab: Slab): Vec2[][] {
+  return slabOpenings(plan, slab).map((o) => o.polygon)
 }
 
 export interface SlabColumnSupport {

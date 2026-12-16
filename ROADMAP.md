@@ -868,6 +868,39 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.79 — Issue #53: vazios na armação de lajes
+
+> Relato de @evandromiqueletto-oss: a planta de forma mostrava o vazio da
+> escada ESC1 na L5, mas a armação de lajes o ignorava — uma barra
+> representativa atravessava a abertura — e os reforços de borda e de canto
+> citados nas notas da grelha não apareciam na prancha.
+
+- [x] **Vazio na prancha de armação**: furos e vãos de escada aparecem com
+  contorno, X e nome, como na planta de forma
+- [x] **Nenhuma barra atravessa a abertura**: as barras representativas
+  (positivas e negativas) são desenhadas fora do vazio; quando não há faixa
+  livre, a barra para na borda e o rótulo diz "interrompida no vazio". Lajes
+  sem abertura não mudam
+- [x] **Reforço de borda e de canto desenhado** quando o dimensionamento o
+  fornece (analogia de grelha): barras paralelas a cada borda, com quantidade,
+  bitola e comprimento (vazio + 2·lb, §9.4.2.4), e barras a 45° nos cantos
+  (§20.2). O resultado da laje passa a trazer esses números (`openings`)
+- [x] **Pendência de verificação manual na prancha** quando o método não
+  considera a abertura (Marcus, nervurada, treliçada — §13.2.5.2): o aviso vai
+  escrito dentro do vazio e na nota geral
+- [x] **Nota da grelha corrigida**: com a analogia de grelha, a laje com
+  abertura ainda exibia a nota "o método de Marcus não considera aberturas".
+  Agora a nota diz que a abertura foi considerada e traz o reforço com os
+  comprimentos
+- [x] Mesma abertura conferida na forma, no 3D (a laje já era recortada) e
+  no DXF; PDF e DXF saem do mesmo desenho
+- [x] **Testes**: 19 novos (1352 no total), com a ESC1 da L5 nos dois métodos
+  e um furo que atravessa a laje de lado a lado
+- [ ] Fica de fora: o reforço das aberturas ainda não entra no quadro de
+  ferros nem nos quantitativos; na laje treliçada as vigotas continuam
+  desenhadas por cima do vazio (fica a pendência escrita); prancha própria da
+  escada (anotada na #32)
+
 ## v0.2.78 — Issue #54: diagramas de esforços na vista 3D
 
 > Relato de @evandromiqueletto-oss: o mesmo momento aparecia de um lado da viga
