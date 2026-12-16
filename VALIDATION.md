@@ -157,6 +157,21 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   para φ12,5. No edifício de exemplo, positiva de V1 no pilar de 25 cm: cabem 25 − 3 =
   22 cm, exigidos 10 cm ⇒ reta; negativa da mesma ponta na cobertura: ℓb,nec 26,5 cm >
   22 cm de reto, completada pela perna da dobra.
+- Viga inclinada (v0.2.81), valores à mão:
+  - Balanço de 2,00 m em planta descendo 0,50 m, 20×50 (L = √4,25 = 2,0616 m; cos θ = 0,9701;
+    sen θ = 0,2425), peso próprio 2,5 kN/m de barra + parede de 10 kN/m em planta:
+    W = 2,5·2,0616 + 10·2,00 = 25,154 kN. No engaste: N = +W·sen θ = 6,100 kN (tração),
+    V = W·cos θ = 24,403 kN, M = W·1,00 m = 25,154 kN·m. Isostático: o programa reproduz
+    os três valores com 6 casas.
+  - Biengastada de 4,00 m em planta descendo 1,00 m (L = √17), 10 kN/m em planta entre
+    pilares de 4×4 m: M engaste = p·ℓ²/12 = 10·16/12 = 13,33 kN·m (o da projeção em planta);
+    N = ±(P/2)·sen θ = ±20/√17 = ±4,85 kN, tração em cima e compressão embaixo. Programa
+    dentro de 1% no momento e 2% na normal (os pilares não são infinitamente rígidos).
+  - Duas águas de 8 m com cumeeira a +1,50 m e 10 kN/m em planta: reações de 40 kN por
+    pilar; normal da água no beiral N = −(H·cos θ + R·sen θ) e na cumeeira N = −H·cos θ,
+    com H e R tirados das reações do próprio modelo (fecha com 6 casas).
+  - Edifício de exemplo com a V1 (12,5 m) descendo 1,50 m nos 7 pavimentos: a carga total
+    sobe só o peso do comprimento a mais, 2,5·(√(12,5² + 1,5²) − 12,5)·7 = 1,569 kN.
 - Alinhar pilares pela face (v0.2.80): pórtico de 10 × 3,88 m, pilares 14×24, V1 de
   14×50 em y = 0,12 m passando por P4, P3 e P6. Com o P3 girado e alinhado pela face de
   baixo, o centro dele vai a y = 0,07 m e a V1 fica onde estava: excentricidade de

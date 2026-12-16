@@ -1,5 +1,5 @@
 import { memo, type ReactElement } from 'react'
-import { beamAxisPath, type Beam, type OutlineSeg } from '@hyperframe/engine'
+import { beamAxisPath, beamIsInclined, beamVertexDz, type Beam, type OutlineSeg } from '@hyperframe/engine'
 import { sectionLabel } from '../format'
 
 interface Props {
@@ -170,9 +170,32 @@ function BeamGlyph({
       <g transform={`translate(${mx} ${my}) rotate(${deg})`}>
         <text y={-(half + 4)} textAnchor="middle" fontSize={10} fill="var(--text-dim)">
           {beam.name} {sectionsTxt}
+          {beamIsInclined(beam) ? ' · inclinada' : ''}
         </text>
       </g>
     )
+  }
+
+  // viga inclinada (issue #37): desnível de cada vértice em relação ao pavimento, cm
+  const dzTags: ReactElement[] = []
+  if (showName && beamIsInclined(beam)) {
+    beam.path.forEach((q, i) => {
+      const dz = beamVertexDz(beam, i)
+      const v = (Math.abs(dz) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+      dzTags.push(
+        <text
+          key={`dz${i}`}
+          x={q.x * k + 7}
+          y={-q.y * k + 15}
+          fontSize={9.5}
+          fill="#c47b1e"
+          data-testid="beam-dz-tag"
+          style={{ pointerEvents: 'none' }}
+        >
+          {dz === 0 ? '± 0' : `${dz > 0 ? '▲ +' : '▼ −'}${v}`}
+        </text>,
+      )
+    })
   }
 
   return (
@@ -193,6 +216,7 @@ function BeamGlyph({
       ))}
       {openings}
       {label}
+      {dzTags}
     </g>
   )
 }

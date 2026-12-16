@@ -431,10 +431,17 @@ function VigasTab({ results }: { results: AnalysisResults }) {
                 const notes = [d.positive.note, d.negLeft?.note, d.negRight?.note, d.shear.note]
                   .filter(Boolean)
                   .join(' · ')
+                const inc = d.inclined
+                const dzCm = (v: number) =>
+                  Math.abs(v) < 5e-4 ? '±0' : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v) * 100, 0)}`
                 return (
-                  <tr key={`${d.beamId}-${d.spanIndex}`} title={notes || undefined}>
+                  <Fragment key={`${d.beamId}-${d.spanIndex}`}>
+                  <tr title={notes || undefined}>
                     <td>{d.spanIndex + 1}</td>
-                    <td>{fmt(d.length, 2)}</td>
+                    <td title={inc ? `comprimento real; ${fmt(inc.planLength, 2)} m em planta` : undefined}>
+                      {fmt(d.length, 2)}
+                      {inc && <span style={{ color: 'var(--accent)', marginLeft: 4 }}>∠</span>}
+                    </td>
                     <td>
                       {fmtCmDim(d.section.bw)}×{fmtCmDim(d.section.h)}
                     </td>
@@ -476,6 +483,20 @@ function VigasTab({ results }: { results: AnalysisResults }) {
                       <StatusChip s={d.status} />
                     </td>
                   </tr>
+                  {inc && (
+                    <tr data-testid="beam-inclined-row">
+                      <td colSpan={17} style={{ color: 'var(--text-dim)', fontSize: 11.5, textAlign: 'left' }}>
+                        ∠ Vão inclinado {fmt(Math.abs(inc.angleDeg), 1)}° · {fmt(inc.planLength, 2)} m em planta ·
+                        desnível de {dzCm(inc.dzStart)} a {dzCm(inc.dzEnd)} cm · Nd de {fmt(inc.ndMin, 1)} a{' '}
+                        {fmt(inc.ndMax, 1)} kN (tração +) · ν = {fmt(inc.nu, 2)}
+                        {inc.nu > 0.02 &&
+                          ' — a força normal não entra na armadura: verificar à flexão composta (§17.2.5)'}
+                        {inc.asTension > 0 &&
+                          ` · a maior tração pede ${fmt(cm2(inc.asTension), 2)} cm² a mais (Nd/fyd)`}
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 )
               })}
             </Fragment>

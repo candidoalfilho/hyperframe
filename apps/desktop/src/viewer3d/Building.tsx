@@ -202,7 +202,7 @@ export default function Building() {
           <mesh
             key={b.key}
             position={b.position}
-            rotation-y={b.rotationY}
+            rotation={[0, b.rotationY, b.rotationZ ?? 0]}
             castShadow={solid}
             receiveShadow
             userData={{ kind: b.kind, id: b.id }}
@@ -512,7 +512,7 @@ function WebBoxMesh({
     <mesh
       geometry={geometry}
       position={box.position}
-      rotation-y={box.rotationY}
+      rotation={[0, box.rotationY, box.rotationZ ?? 0]}
       castShadow={solid}
       receiveShadow
       userData={{ kind: box.kind, id: box.id }}

@@ -2,6 +2,7 @@ import {
   STAIR_DEFAULTS,
   TANK_DEFAULTS,
   beamAxisPath,
+  beamVertexDz,
   columnAxisInfo,
   columnFootprint,
   columnFrame,
@@ -33,6 +34,11 @@ export interface BoxInstance {
   levels: number[]
   position: [number, number, number]
   rotationY: number
+  /**
+   * viga inclinada (issue #37): giro em torno do eixo da largura, aplicado
+   * antes de `rotationY` — positivo levanta a ponta final do trecho
+   */
+  rotationZ?: number
   /** [comprimento em x local, altura, largura] */
   size: [number, number, number]
   /** pilar circular: cilindro de diâmetro d (ignora size x/z) */
@@ -235,14 +241,22 @@ export function buildBoxes(project: Project): BoxInstance[] {
         const dy = b.y - a.y
         const len = Math.hypot(dx, dy)
         if (len <= 1e-6) continue
+        // VIGA INCLINADA (issue #37): o trecho é uma reta no espaço. A face de
+        // cima passa pelos vértices (como na viga plana, que fica rente ao
+        // pavimento); a caixa tem o comprimento real e a seção normal ao eixo.
+        const dzA = beamVertexDz(beam, s)
+        const dzB = beamVertexDz(beam, s + 1)
+        const pitch = Math.atan2(dzB - dzA, len)
+        const len3 = Math.hypot(len, dzB - dzA)
+        const kLen = len3 / len // posições ao longo do traçado → ao longo da barra
         // furos na alma deste trecho (§13.2.5) — recorte real na elevação local
         const webHoles: { x: number; y: number; w: number; h: number }[] = []
         for (const op of beam.openings ?? []) {
           if (op.x < cum - 1e-9 || op.x > cum + len + 1e-9) continue
-          const cx = op.x - cum - len / 2
+          const cx = (op.x - cum - len / 2) * kLen
           // clampa dentro do trecho/altura: furo mal posicionado não corrompe o mesh
-          const x0 = Math.max(cx - op.width / 2, -len / 2 + 0.01)
-          const x1 = Math.min(cx + op.width / 2, len / 2 - 0.01)
+          const x0 = Math.max(cx - op.width / 2, -len3 / 2 + 0.01)
+          const x1 = Math.min(cx + op.width / 2, len3 / 2 - 0.01)
           const y0 = Math.max(op.yOffset - op.height / 2, -h / 2 + 0.01)
           const y1 = Math.min(op.yOffset + op.height / 2, h / 2 - 0.01)
           if (x1 - x0 > 0.005 && y1 - y0 > 0.005) {
@@ -254,10 +268,16 @@ export function buildBoxes(project: Project): BoxInstance[] {
           kind: 'beam',
           id: beam.id,
           levels: [li],
-          position: [(a.x + b.x) / 2, level.elevation - h / 2, -(a.y + b.y) / 2],
+          // centro: meio da face de cima, descendo h/2 na normal ao eixo
+          position: [
+            (a.x + b.x) / 2 + (dx / len) * Math.sin(pitch) * (h / 2),
+            level.elevation + (dzA + dzB) / 2 - Math.cos(pitch) * (h / 2),
+            -((a.y + b.y) / 2 + (dy / len) * Math.sin(pitch) * (h / 2)),
+          ],
           // eixo X local do box aponta p/ (cosθ, 0, -sinθ) em three ⇒ θ = atan2(dy, dx)
           rotationY: Math.atan2(dy, dx),
-          size: [len, h, bw],
+          ...(pitch !== 0 ? { rotationZ: pitch } : {}),
+          size: [len3, h, bw],
           webHoles: webHoles.length > 0 ? webHoles : undefined,
         })
         cum += len

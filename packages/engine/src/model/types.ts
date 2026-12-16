@@ -160,6 +160,13 @@ export interface Beam {
    * de lançamento e a análise leva a excentricidade por braço rígido.
    */
   offset?: number
+  /**
+   * VIGA INCLINADA (issue #37): desnível de cada vértice em relação ao
+   * pavimento, m (positivo = acima), no mesmo índice de `path`. Entre dois
+   * vértices a viga é uma reta no espaço. Ausente ou tudo zero = viga no plano
+   * do pavimento.
+   */
+  dz?: number[]
 }
 
 /**

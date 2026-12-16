@@ -24,6 +24,12 @@ export interface ANode {
    * total.
    */
   springs?: number[]
+  /**
+   * nó fora da cota do pavimento (extremo de viga inclinada, issue #37): não
+   * participa do diafragma rígido nem das médias de deslocamento do nível.
+   * `levelIndex` continua sendo o do pavimento a que a viga pertence.
+   */
+  offLevel?: boolean
 }
 
 export interface MemberRef {
@@ -33,6 +39,13 @@ export interface MemberRef {
   sourceName: string
   /** índice do vão (vigas divididas em vãos entre apoios) */
   spanIndex: number
+  /**
+   * tramo de pilar dividido por uma viga que chega fora da cota do pavimento
+   * (issue #37): índice da parte, de baixo para cima, e número de partes. As
+   * partes têm o mesmo `spanIndex`; o comprimento do tramo é a soma delas.
+   */
+  part?: number
+  parts?: number
 }
 
 export interface AMember {
@@ -62,6 +75,17 @@ export interface AMember {
    */
   offI?: Vec3
   offJ?: Vec3
+  /**
+   * pavimento a que a VIGA pertence (o da planta em que foi lançada). Só é
+   * preenchido quando um extremo fica em outra cota (viga inclinada); nas
+   * demais vale o nível do nó inicial — use `memberLevelIndex`.
+   */
+  levelIndex?: number
+}
+
+/** pavimento da barra: o da planta, para vigas; o do nó inicial nas demais */
+export function memberLevelIndex(model: { nodes: ANode[] }, m: AMember): number {
+  return m.levelIndex ?? model.nodes[m.ni].levelIndex
 }
 
 /** Casos de carga fundamentais (EQ* = sismo NBR 15421, forças equivalentes) */
@@ -390,6 +414,26 @@ export interface BeamSpanDesign {
    * (ponta em balanço, mudança de seção). Ausente em dados antigos.
    */
   supports?: { start: BeamEndSupport | null; end: BeamEndSupport | null }
+  /** vão fora do plano do pavimento (issue #37). Ausente = vão horizontal. */
+  inclined?: BeamSpanInclination
+}
+
+/** geometria e força normal de um vão de viga inclinada */
+export interface BeamSpanInclination {
+  /** comprimento em planta, m (o `length` do vão é o comprimento real) */
+  planLength: number
+  /** desnível do início e do fim do vão em relação ao pavimento, m */
+  dzStart: number
+  dzEnd: number
+  /** ângulo com a horizontal, graus (positivo = sobe do início para o fim) */
+  angleDeg: number
+  /** envoltória ELU da força normal no vão, kN (tração positiva) */
+  ndMin: number
+  ndMax: number
+  /** maior |Nd| / (Ac·fcd) */
+  nu: number
+  /** armadura que equilibra sozinha a maior tração, m² (Nd,máx / fyd); 0 sem tração */
+  asTension: number
 }
 
 /** apoio de uma ponta de vão de viga, medido na direção da viga */
@@ -1053,6 +1097,8 @@ export interface BeamDetailSpan {
   spanIndex: number
   length: number
   section: SectionRect
+  /** vão fora do plano do pavimento (issue #37): `length` é o comprimento real */
+  inclined?: Pick<BeamSpanInclination, 'planLength' | 'dzStart' | 'dzEnd' | 'angleDeg'>
   /**
    * comprimentos são DESENVOLVIDOS (incluem pernas de gancho). pos = número
    * da posição no quadro de ferros; legStart/legEnd/leg = perna vertical do

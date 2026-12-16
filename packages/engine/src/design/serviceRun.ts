@@ -1,3 +1,4 @@
+import { memberLevelIndex } from '../analysis/types'
 import type { Project } from '../model/types'
 import type {
   AnalysisModel,
@@ -77,7 +78,7 @@ export function runBeamService(
   const seenLevelByBeam = new Map<string, number>()
   model.members.forEach((m, mi) => {
     if (m.ref.kind !== 'beam') return
-    const li = model.nodes[m.ni].levelIndex
+    const li = memberLevelIndex(model, m)
     const seen = seenLevelByBeam.get(m.ref.sourceId)
     if (seen === undefined) seenLevelByBeam.set(m.ref.sourceId, li)
     else if (seen !== li) return

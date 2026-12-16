@@ -76,9 +76,17 @@ export function runColumnDesign(
     const axis = columnAxisInfo(col, project.levels)
     const nEnds = new Map<string, Map<number, { n0: number; nL: number }>>()
 
+    // tramo dividido por viga inclinada (issue #37): cada parte entra com os
+    // seus momentos de extremidade, mas o comprimento de flambagem é o do
+    // tramo inteiro — a viga em cota intermediária não é contada como travamento
+    const tramoLen = new Map<number, number>()
+    for (const mi of memberIds) {
+      const m = model.members[mi]
+      tramoLen.set(m.ref.spanIndex, (tramoLen.get(m.ref.spanIndex) ?? 0) + m.length)
+    }
     for (const mi of memberIds) {
       const member = model.members[mi]
-      const le = member.length
+      const le = member.ref.parts ? tramoLen.get(member.ref.spanIndex)! : member.length
       for (const combo of eluCombos) {
         // superpõe extremidades (estação 0 = base, última = topo)
         let n0 = 0

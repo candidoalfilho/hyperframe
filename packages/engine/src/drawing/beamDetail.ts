@@ -477,6 +477,26 @@ export function buildBeamDetailDrawing(
     height: 0.2,
     layer: 'TEXTOS',
   })
+  // viga inclinada (issue #37): a elevação é rebatida — o que se lê é o
+  // comprimento real de cada vão; a inclinação vai escrita
+  const sloped = ordered.filter((sp) => sp.inclined)
+  if (sloped.length > 0) {
+    const cmSigned = (v: number): string =>
+      Math.abs(v) < 5e-4 ? '±0' : `${v > 0 ? '+' : '−'}${(Math.abs(v) * 100).toFixed(1).replace(/\.0$/, '').replace('.', ',')}`
+    prims.push({
+      kind: 'text',
+      x: b0.minX,
+      y: b0.minY - 0.85,
+      text: `VIGA INCLINADA — elevação rebatida, comprimentos reais. ${sloped
+        .map(
+          (sp) =>
+            `Vão ${sp.spanIndex + 1}: ${Math.abs(sp.inclined!.angleDeg).toFixed(1).replace('.', ',')}° (${cmSigned(sp.inclined!.dzStart)} a ${cmSigned(sp.inclined!.dzEnd)} cm do pavimento; ${sp.inclined!.planLength.toFixed(2).replace('.', ',')} m em planta)`,
+        )
+        .join(' · ')}. Estribos normais ao eixo da viga.`,
+      height: 0.12,
+      layer: 'TEXTOS',
+    })
+  }
 
   // ---- QUADRO DE FERROS (posições do detalhamento desta viga) ----
   if (steelItems && steelItems.length > 0) {
@@ -486,7 +506,8 @@ export function buildBeamDetailDrawing(
     const header = ['POS', 'φ (mm)', 'QUANT.', 'C.UNIT (cm)', 'C.TOTAL (m)', 'PESO (kg)']
     const rowH = 0.3
     const tx = b0.minX
-    const ty = b0.minY - 1.1 // topo da grade (título do quadro logo acima)
+    // topo da grade (título do quadro logo acima); desce para dar lugar à nota de viga inclinada
+    const ty = b0.minY - 1.1 - (sloped.length > 0 ? 0.35 : 0)
     const totalW = cols.reduce((s, w) => s + w, 0)
     const nRows = rows.length + 2 // cabeçalho + linhas + total
     prims.push({

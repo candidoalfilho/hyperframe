@@ -2,6 +2,7 @@ import type { Project, Vec2 } from '../model/types'
 import { dist, polygonCentroid } from '../geometry/geometry'
 import { isRectangular } from '../geometry/slabEdges'
 import type { AnalysisResults, CaseId, SlabTransfer } from './types'
+import { memberLevelIndex } from './types'
 
 /**
  * CAMINHO DAS CARGAS VERTICAIS (issue #9) — lajes → vigas → pilares → fundações.
@@ -274,10 +275,17 @@ export function computeLoadPath(
     members.forEach((m, mi) => {
       const d = cr.memberDiagrams[mi]
       const last = d.x.length - 1
-      if (m.ref.kind === 'beam') {
+      if (m.ref.kind === 'beam' && m.xLocal[2] === 0) {
         // Vy(0) = força do nó sobre a barra (↑) ⇒ a barra empurra o nó p/ baixo
         downI[mi] += factor * d.Vy[0]
         downJ[mi] -= factor * d.Vy[last]
+      } else if (m.ref.kind === 'beam') {
+        // VIGA INCLINADA (issue #37): a força vertical no extremo é a componente
+        // vertical do cortante E da normal (mesma conta do pilar inclinado)
+        const xz = m.xLocal[2]
+        const yz = m.yLocal[2]
+        downI[mi] -= factor * (d.N[0] * xz - d.Vy[0] * yz)
+        downJ[mi] += factor * (d.N[last] * xz - d.Vy[last] * yz)
       } else {
         // pilar (x local ↑, N de tração +): compressão na base empurra o nó de baixo.
         // No pilar INCLINADO (issue #37) a carga vertical é a componente vertical
@@ -326,23 +334,29 @@ export function computeLoadPath(
   /** chave do elemento de cada barra */
   const memberKey = members.map((m) =>
     m.ref.kind === 'beam'
-      ? beamKey(nodes[m.ni].levelIndex, m.ref.sourceId)
+      ? beamKey(memberLevelIndex({ nodes }, m), m.ref.sourceId)
       : columnKey(m.ref.sourceId, m.ref.spanIndex),
   )
   members.forEach((m, mi) => {
     const own = tr.members[mi]
     if (m.ref.kind === 'beam') {
-      const e = el(memberKey[mi], 'beam', m.ref.sourceId, m.ref.sourceName, nodes[m.ni].levelIndex)
+      const e = el(memberKey[mi], 'beam', m.ref.sourceId, m.ref.sourceName, memberLevelIndex({ nodes }, m))
       addPart(e, 'Peso próprio', gf * own.self)
       addPart(e, 'Paredes', gf * own.wallG + qf * own.wallQ)
     } else {
-      const e = el(memberKey[mi], 'column', m.ref.sourceId, m.ref.sourceName, nodes[m.nj].levelIndex, {
+      // tramo dividido por viga inclinada (issue #37): as partes são um só
+      // elemento; o nível é o do topo do tramo, a base vem da 1ª parte e o
+      // topo da última
+      const part = m.ref.part ?? 0
+      const parts = m.ref.parts ?? 1
+      const topNode = nodes[members[mi + (parts - 1 - part)].nj]
+      const e = el(memberKey[mi], 'column', m.ref.sourceId, m.ref.sourceName, topNode.levelIndex, {
         x: nodes[m.ni].x,
         y: nodes[m.ni].y,
       })
       addPart(e, 'Peso próprio', gf * own.self)
-      e.nTop = -downJ[mi]
-      e.nBase = downI[mi]
+      if (part === parts - 1) e.nTop = -downJ[mi]
+      if (part === 0) e.nBase = downI[mi]
       if (m.yLocal[2] !== 0 || m.zLocal[2] !== 0) e.inclined = true
     }
   })
@@ -512,32 +526,43 @@ export function computeLoadPath(
       .filter((x) => x.m.ref.kind === 'column' && x.m.ref.sourceId === col.id)
       .sort((a, b) => b.m.ref.spanIndex - a.m.ref.spanIndex)
     if (own.length === 0) continue
-    const steps: LoadPathColumnStep[] = own.map(({ m, mi }) => {
-      const key = memberKey[mi]
-      let fromAbove = 0
-      let fromBeams = 0
-      let fromSlabs = 0
-      // equilíbrio do nó do TOPO: a força ↓ de cada vizinho sobre o nó, com sinal
-      // (viga que segura o nó em vez de descarregar entra negativa — vento, balanço)
-      for (const x of byNode[m.nj]) {
-        if (x.key === key) continue
-        const other = elements.get(x.key)?.kind
-        if (other === 'column') fromAbove += x.f
-        else if (other === 'beam') fromBeams += x.f
-        else if (other === 'slab' || other === 'direct') fromSlabs += x.f
-      }
-      const nBase = downI[mi]
-      return {
-        key,
-        levelIndex: nodes[m.nj].levelIndex,
-        levelName: levelName(nodes[m.nj].levelIndex),
-        fromAbove,
-        fromBeams,
-        fromSlabs,
-        own: nBase + downJ[mi],
-        nBase,
-      }
-    })
+    // um passo por TRAMO: no tramo dividido por viga inclinada (issue #37) as
+    // partes somam — o que chega nos nós intermediários entra como viga
+    const steps: LoadPathColumnStep[] = own
+      .filter(({ m }) => (m.ref.part ?? 0) === 0)
+      .map(({ m, mi }) => {
+        const key = memberKey[mi]
+        const parts = m.ref.parts ?? 1
+        const top = members[mi + parts - 1]
+        let fromAbove = 0
+        let fromBeams = 0
+        let fromSlabs = 0
+        // equilíbrio do nó do TOPO (e dos intermediários): a força ↓ de cada
+        // vizinho sobre o nó, com sinal (viga que segura o nó em vez de
+        // descarregar entra negativa — vento, balanço)
+        let ownW = 0
+        for (let k = 0; k < parts; k++) {
+          ownW += downI[mi + k] + downJ[mi + k]
+          for (const x of byNode[members[mi + k].nj]) {
+            if (x.key === key) continue
+            const other = elements.get(x.key)?.kind
+            if (other === 'column') fromAbove += x.f
+            else if (other === 'beam') fromBeams += x.f
+            else if (other === 'slab' || other === 'direct') fromSlabs += x.f
+          }
+        }
+        const nBase = downI[mi]
+        return {
+          key,
+          levelIndex: nodes[top.nj].levelIndex,
+          levelName: levelName(nodes[top.nj].levelIndex),
+          fromAbove,
+          fromBeams,
+          fromSlabs,
+          own: ownW,
+          nBase,
+        }
+      })
     const support = [...supportColumn].find(([, c]) => c.id === col.id)
     columns.push({
       columnId: col.id,

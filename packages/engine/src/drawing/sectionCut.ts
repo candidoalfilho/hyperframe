@@ -13,6 +13,7 @@ import type { Drawing, DrawingPrimitive } from './types'
 import { columnHalfExtents } from '../model/columnSection'
 import { boundsOfPrimitives } from './formwork'
 import { beamAxisPath } from '../geometry/beamOutline'
+import { beamVertexDz } from '../model/beamAxis'
 
 function cmTxt(m: number): string {
   const c = Math.round(m * 1000) / 10
@@ -175,17 +176,22 @@ export function buildSectionCutDrawing(project: Project, opts: SectionCutOptions
         const cb = dir === 'x' ? b.x : b.y
         const ha = dir === 'x' ? a.y : a.x
         const hb = dir === 'x' ? b.y : b.x
+        // viga inclinada (issue #37): desnível dos dois vértices do trecho
+        const dzA = beamVertexDz(beam, i)
+        const dzB = beamVertexDz(beam, i + 1)
         if ((ca - pos) * (cb - pos) < 0) {
-          // seccionada: retângulo bw×h pendurado no nível
+          // seccionada: retângulo bw×h pendurado no nível (ou na cota em que a
+          // viga inclinada cruza o plano do corte)
           const t = (pos - ca) / (cb - ca)
           const hc = ha + (hb - ha) * t
+          const zc = z + dzA + (dzB - dzA) * t
           prims.push({
             kind: 'polyline',
             points: [
-              { x: hc - sec.bw / 2, y: z - sec.h },
-              { x: hc + sec.bw / 2, y: z - sec.h },
-              { x: hc + sec.bw / 2, y: z },
-              { x: hc - sec.bw / 2, y: z },
+              { x: hc - sec.bw / 2, y: zc - sec.h },
+              { x: hc + sec.bw / 2, y: zc - sec.h },
+              { x: hc + sec.bw / 2, y: zc },
+              { x: hc - sec.bw / 2, y: zc },
             ],
             closed: true,
             layer: 'VIGAS',
@@ -193,23 +199,27 @@ export function buildSectionCutDrawing(project: Project, opts: SectionCutOptions
           prims.push({
             kind: 'text',
             x: hc,
-            y: z - sec.h - 0.22,
+            y: zc - sec.h - 0.22,
             text: `${beam.name} ${cmTxt(sec.bw)}x${cmTxt(sec.h)}`,
             height: 0.12,
             layer: 'TEXTOS',
             align: 'center',
           })
         } else if (Math.abs(ca - pos) <= 0.05 && Math.abs(cb - pos) <= 0.05) {
-          // corre no plano do corte: elevação do trecho
+          // corre no plano do corte: elevação do trecho (inclinada, se for o
+          // caso — a altura da seção é medida na vertical: h / cos θ)
           const lo = Math.min(ha, hb)
           const hi = Math.max(ha, hb)
+          const zLo = z + (ha <= hb ? dzA : dzB)
+          const zHi = z + (ha <= hb ? dzB : dzA)
+          const hv = sec.h * Math.hypot(1, (zHi - zLo) / Math.max(hi - lo, 1e-9))
           prims.push({
             kind: 'polyline',
             points: [
-              { x: lo, y: z - sec.h },
-              { x: hi, y: z - sec.h },
-              { x: hi, y: z },
-              { x: lo, y: z },
+              { x: lo, y: zLo - hv },
+              { x: hi, y: zHi - hv },
+              { x: hi, y: zHi },
+              { x: lo, y: zLo },
             ],
             closed: true,
             layer: 'VIGAS',
@@ -217,7 +227,7 @@ export function buildSectionCutDrawing(project: Project, opts: SectionCutOptions
           prims.push({
             kind: 'text',
             x: (lo + hi) / 2,
-            y: z - sec.h - 0.22,
+            y: (zLo + zHi) / 2 - hv - 0.22,
             text: `${beam.name} (long.)`,
             height: 0.12,
             layer: 'TEXTOS',

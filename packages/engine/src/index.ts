@@ -61,6 +61,17 @@ export {
   projectAtPlan,
 } from './model/columnAxis'
 export type { Axis3, ColumnAxisInfo, ColumnFrame } from './model/columnAxis'
+export {
+  BEAM_DZ_EPS,
+  beamAxisInfo,
+  beamDzAt,
+  beamIsInclined,
+  beamSegments,
+  beamVertexDz,
+  normalizeBeamDz,
+  remapBeamDz,
+} from './model/beamAxis'
+export type { BeamAxisInfo, BeamSegmentAxis } from './model/beamAxis'
 export { checkConsistency, type ConsistencyIssue, type IssueSeverity } from './model/consistency'
 
 export * from './geometry/geometry'

@@ -582,6 +582,55 @@ export function buildMemorialPdf(
     )
   }
 
+  // vigas inclinadas (issue #37): geometria do vão e força normal
+  const inclinedSpans = results.beamDesign.filter((b) => b.inclined)
+  if (inclinedSpans.length > 0) {
+    L.h2('6.1 Vigas inclinadas — geometria e força normal')
+    L.para(
+      'A viga inclinada entra no pórtico como barra ao longo do eixo real, com o comprimento real. O peso ' +
+        'próprio é tomado por metro de barra e as cargas lançadas em planta por metro de projeção; as duas se ' +
+        'decompõem nos eixos da barra: a parcela normal ao eixo flete a viga e a paralela vira força normal. O ' +
+        'dimensionamento da armadura é à flexão simples — a força normal da tabela NÃO entra no cálculo e deve ' +
+        'ser verificada à flexão composta (§17.2.5). As,tração = Nd,máx/fyd é a armadura que equilibraria ' +
+        'sozinha a maior tração. Nó em cota intermediária não participa do diafragma rígido do pavimento.',
+      7.8,
+      'I',
+      0.3,
+    )
+    const dzCm = (v: number): string =>
+      Math.abs(v) < 5e-4 ? '±0' : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v) * 100, 0)}`
+    L.table(
+      [
+        { t: 'Viga', w: 14 },
+        { t: 'Vão', w: 10, align: 'r' },
+        { t: 'θ', w: 12, align: 'r' },
+        { t: 'L real (m)', w: 16, align: 'r' },
+        { t: 'L planta (m)', w: 18, align: 'r' },
+        { t: 'Desnível (cm)', w: 24, align: 'r' },
+        { t: 'Nd,mín (kN)', w: 18, align: 'r' },
+        { t: 'Nd,máx (kN)', w: 18, align: 'r' },
+        { t: 'ν', w: 10, align: 'r' },
+        { t: 'As,tração (cm²)', w: 20, align: 'r' },
+      ],
+      inclinedSpans.map((b) => {
+        const i = b.inclined!
+        return [
+          b.beamName,
+          String(b.spanIndex + 1),
+          `${fmt(Math.abs(i.angleDeg), 1)}°`,
+          fmt(b.length, 2),
+          fmt(i.planLength, 2),
+          `${dzCm(i.dzStart)} a ${dzCm(i.dzEnd)}`,
+          fmt(i.ndMin, 1),
+          fmt(i.ndMax, 1),
+          fmt(i.nu, 2),
+          i.asTension > 0 ? cm2(i.asTension) : '—',
+        ]
+      }),
+      7.0,
+    )
+  }
+
   // ------------------------------------------------------------- 7. vigas ELS
   L.h1('7. Vigas — serviço (flechas e fissuração)')
   L.table(

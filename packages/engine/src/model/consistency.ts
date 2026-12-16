@@ -1,4 +1,5 @@
 import { columnAxisInfo, columnElevations, columnIsInclined, columnPosAtElevation } from './columnAxis'
+import { beamAxisInfo, beamIsInclined, beamSegments, beamVertexDz } from './beamAxis'
 import type { ElementRef, Project } from '../model/types'
 import { dist, pointInPolygon, polygonArea, projectOnSegment, TOL } from '../geometry/geometry'
 import { columnSectionInfo } from './columnSection'
@@ -123,6 +124,113 @@ export function checkConsistency(project: Project): ConsistencyIssue[] {
           kind: 'column',
           id: b.id,
         })
+      }
+    }
+  }
+
+  // vigas inclinadas (issue #37)
+  for (const plan of project.plans) {
+    const planLevels = levels.filter((l) => l.planId === plan.id)
+    const fmt = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2).replace('.', ',')} m`
+    for (const beam of plan.beams) {
+      if (!beamIsInclined(beam)) continue
+      const ref = { kind: 'beam' as const, id: beam.id }
+      for (const sg of beamSegments(beam)) {
+        if (!sg.inclined) continue
+        if (sg.planLength < 0.05) {
+          push(
+            'grave',
+            `Viga ${beam.name}: trecho ${sg.index + 1} com desnível de ${fmt(sg.dzB - sg.dzA)} em menos de 5 cm de planta — uma viga não pode ser vertical; use um pilar.`,
+            ref,
+            plan.name,
+          )
+        } else if (Math.abs(sg.angleDeg) > 45) {
+          push(
+            'media',
+            `Viga ${beam.name}: trecho ${sg.index + 1} inclinado ${Math.abs(sg.angleDeg).toFixed(0)}° — acima de 45° a peça trabalha mais como pilar do que como viga; confira o desnível.`,
+            ref,
+            plan.name,
+          )
+        }
+      }
+      // a viga não pode sair do edifício pela base
+      const info = beamAxisInfo(beam)
+      for (const l of planLevels) {
+        if (l.elevation + info.dzMin < levels[0].elevation - 1e-6) {
+          push(
+            'media',
+            `Viga ${beam.name} no ${l.name}: desnível de ${fmt(info.dzMin)} leva a viga abaixo do nível ${levels[0].name}.`,
+            ref,
+            plan.name,
+          )
+          break
+        }
+      }
+      // lajes apoiadas em trecho inclinado: continuam planas no cálculo
+      const onSlope = plan.slabs.filter((sl) =>
+        beamSegments(beam).some(
+          (sg) =>
+            (sg.inclined || sg.dzA !== 0) &&
+            sl.polygon.some((q, i) => {
+              const r = sl.polygon[(i + 1) % sl.polygon.length]
+              const mid = { x: (q.x + r.x) / 2, y: (q.y + r.y) / 2 }
+              return projectOnSegment(mid, sg.a, sg.b).d <= TOL * 4 && dist(q, r) > 0.1
+            }),
+        ),
+      )
+      if (onSlope.length > 0) {
+        push(
+          'media',
+          `Viga ${beam.name} está em desnível e apoia ${onSlope.map((x) => x.name).join(', ')}: a laje é calculada plana, na cota do pavimento, com a carga por m² de projeção. Para rampa ou laje inclinada, aumente o peso próprio (÷ cos θ) e confira o detalhamento.`,
+          ref,
+          plan.name,
+        )
+      }
+      // ponta que chega em outra viga, em planta, mas em cota diferente
+      for (const end of [0, beam.path.length - 1]) {
+        const q = beam.path[end]
+        const zq = beamVertexDz(beam, end)
+        for (const other of plan.beams) {
+          if (other.id === beam.id) continue
+          for (const sg of beamSegments(other)) {
+            if (sg.planLength < TOL) continue
+            const pr = projectOnSegment(q, sg.a, sg.b)
+            if (pr.d > TOL * 2) continue
+            const zo = sg.dzA + (sg.dzB - sg.dzA) * Math.min(1, Math.max(0, pr.t))
+            if (Math.abs(zo - zq) > 1e-3) {
+              push(
+                'media',
+                `Viga ${beam.name} encontra a ${other.name} em planta, mas em cotas diferentes (${fmt(zq)} e ${fmt(zo)} em relação ao pavimento): as duas NÃO ficam ligadas. Iguale os desníveis se uma deve apoiar na outra.`,
+                ref,
+                plan.name,
+              )
+            }
+          }
+        }
+      }
+    }
+    // o inverso: viga plana que termina sobre uma inclinada
+    for (const beam of plan.beams) {
+      if (beamIsInclined(beam)) continue
+      for (const end of [0, beam.path.length - 1]) {
+        const q = beam.path[end]
+        for (const other of plan.beams) {
+          if (other.id === beam.id || !beamIsInclined(other)) continue
+          for (const sg of beamSegments(other)) {
+            if (sg.planLength < TOL) continue
+            const pr = projectOnSegment(q, sg.a, sg.b)
+            if (pr.d > TOL * 2) continue
+            const zo = sg.dzA + (sg.dzB - sg.dzA) * Math.min(1, Math.max(0, pr.t))
+            if (Math.abs(zo) > 1e-3) {
+              push(
+                'media',
+                `Viga ${beam.name} encontra a ${other.name} em planta, mas em cotas diferentes (${fmt(0)} e ${fmt(zo)} em relação ao pavimento): as duas NÃO ficam ligadas. Iguale os desníveis se uma deve apoiar na outra.`,
+                { kind: 'beam' as const, id: beam.id },
+                plan.name,
+              )
+            }
+          }
+        }
       }
     }
   }

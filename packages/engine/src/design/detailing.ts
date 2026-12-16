@@ -626,6 +626,16 @@ export function runDetailing(
       spanIndex: bd.spanIndex,
       length: L,
       section: bd.section,
+      ...(bd.inclined
+        ? {
+            inclined: {
+              planLength: bd.inclined.planLength,
+              dzStart: bd.inclined.dzStart,
+              dzEnd: bd.inclined.dzEnd,
+              angleDeg: bd.inclined.angleDeg,
+            },
+          }
+        : {}),
       positive: {
         n: posN,
         phi: posPhi,

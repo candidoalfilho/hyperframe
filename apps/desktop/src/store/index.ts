@@ -3,6 +3,8 @@ import { temporal } from 'zundo'
 import { analysisInputChanged } from './historyGuard'
 import {
   polygonArea,
+  normalizeBeamDz,
+  remapBeamDz,
   createSampleProject,
   createEmptyProject,
   arrangeSheet,
@@ -1277,7 +1279,21 @@ export const useStore = create<HFState>()(
         set({
           project: withPlan(s.project, plan.id, (pl) => ({
             ...pl,
-            beams: pl.beams.map((b) => (b.id === id ? { ...b, ...patch } : b)),
+            beams: pl.beams.map((b) => {
+              if (b.id !== id) return b
+              const next = { ...b, ...patch }
+              // viga inclinada (issue #37): `dz` acompanha o traçado. Traçado novo
+              // sem desníveis novos ⇒ cada vértice herda o do eixo antigo
+              const dz =
+                'dz' in patch
+                  ? normalizeBeamDz(next.path, patch.dz)
+                  : patch.path
+                    ? remapBeamDz(b.path, b.dz, next.path)
+                    : normalizeBeamDz(next.path, b.dz)
+              if (dz) next.dz = dz
+              else delete next.dz
+              return next
+            }),
           })),
           dirty: true,
           results: null,

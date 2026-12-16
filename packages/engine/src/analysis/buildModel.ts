@@ -1,5 +1,6 @@
 import type { Column, FloorPlan, Project, SectionRect, Slab, Vec2 } from '../model/types'
 import { columnElevations, columnFrame, columnIsInclined, columnPosAtElevation } from '../model/columnAxis'
+import { BEAM_DZ_EPS, beamVertexDz } from '../model/beamAxis'
 import { columnSectionInfo, columnWorldDirs } from '../model/columnSection'
 import { slabSelfWeight } from './slabWeight'
 import { analyzeSlabGrid, slabGridCacheKey, type SlabGridOutput } from './grid'
@@ -79,7 +80,18 @@ interface Piece {
    * reações de cargas concentradas de laje — a mesa colaborante usa este valor
    */
   flangeLen?: number
+  /**
+   * VIGA INCLINADA (issue #37): desnível, em relação ao pavimento, dos NÓS
+   * (`za`, `zb`) e dos extremos do trecho flexível (`zea`, `zeb`), m. Ausentes
+   * = trecho no plano do pavimento.
+   */
+  za?: number
+  zb?: number
+  zea?: number
+  zeb?: number
 }
+
+const fmtM = (v: number) => v.toFixed(2).replace('.', ',')
 
 const CASES: CaseId[] = ['G', 'Q', 'WXP', 'WXN', 'WYP', 'WYN', 'EQXP', 'EQXN', 'EQYP', 'EQYN']
 
@@ -118,6 +130,28 @@ export function buildAnalysisModel(project: Project): {
         support: false,
       })
       nodeIdByKey.set(key, id)
+    }
+    return id
+  }
+  /**
+   * Nó de viga com desnível `dz` em relação ao pavimento `levelIndex` (viga
+   * inclinada, issue #37). Na cota de outro pavimento, é o nó DELE (a viga
+   * liga dois andares); em cota intermediária, um nó fora do pavimento, sem
+   * diafragma — o pilar que passa por ali é dividido nesse ponto.
+   */
+  const offLevelNodes: number[] = []
+  const nodeAt = (levelIndex: number, p: Vec2, dz: number): number => {
+    if (Math.abs(dz) <= BEAM_DZ_EPS) return getNode(levelIndex, p)
+    const z = levels[levelIndex].elevation + dz
+    const lj = levels.findIndex((l) => Math.abs(l.elevation - z) <= BEAM_DZ_EPS)
+    if (lj >= 0) return getNode(lj, p)
+    const key = `z|${pointKey(p)}|${Math.round(z * 1000)}`
+    let id = nodeIdByKey.get(key)
+    if (id === undefined) {
+      id = nodes.length
+      nodes.push({ id, x: p.x, y: p.y, z, levelIndex, kind: 'structural', support: false, offLevel: true })
+      nodeIdByKey.set(key, id)
+      offLevelNodes.push(id)
     }
     return id
   }
@@ -165,7 +199,7 @@ export function buildAnalysisModel(project: Project): {
         const it = levelIndexById.get(c.topLevelId) ?? levels.length - 1
         return li >= ib && li <= it
       })
-      .map((c) => ({ pos: colPosAt(c, li), name: c.name, he: columnHalfExtents(c) }))
+      .map((c) => ({ pos: colPosAt(c, li), name: c.name, he: columnHalfExtents(c), col: c }))
   let nCaptured = 0
   let nStubs = 0
   let nRigidZones = 0
@@ -176,6 +210,9 @@ export function buildAnalysisModel(project: Project): {
   const noArm = new Set<string>()
   /** ligações em que a alma da viga passa da face do pilar: sobra em m */
   const overhang = new Map<string, number>()
+  /** vigas inclinadas: ligações feitas por braço rígido vertical (e por quê) */
+  const slopedArms = new Map<string, string>()
+  let nSloped = 0
   /** pieces por índice de nível */
   const piecesByLevel = new Map<number, Piece[]>()
   /** trechos de viga descartados por estarem dentro da seção de um pilar */
@@ -414,6 +451,49 @@ export function buildAnalysisModel(project: Project): {
             const over = ecc + section.bw / 2 - hn
             if (over > 0.005) overhang.set(key, Math.max(overhang.get(key) ?? 0, over))
           }
+          // VIGA INCLINADA (issue #37): desnível dos extremos do trecho flexível
+          // e dos nós. O desnível varia linearmente ao longo do trecho em planta.
+          const z0 = beamVertexDz(beam, si)
+          const z1 = beamVertexDz(beam, si + 1)
+          const sloped = z0 !== 0 || z1 !== 0
+          const dzOf = (q: Vec2) =>
+            z0 + (z1 - z0) * Math.min(1, Math.max(0, ((q.x - a.x) * ux + (q.y - a.y) * uy) / L))
+          let zs: { za: number; zb: number; zea: number; zeb: number } | null = null
+          if (sloped) {
+            // nó em pilar: na cota em que o eixo da viga cruza o pilar. Perto de
+            // um pavimento (< 20 cm) fica no nó desse pavimento — é a região do
+            // nó; fora do trecho do pilar, ou em pilar inclinado, a ligação é
+            // um braço rígido vertical a partir do pavimento mais próximo.
+            const nodeDz = (c: typeof ca, g: Vec2): number => {
+              if (!c) return dzOf(g)
+              const dz = dzOf(c.pos)
+              if (Math.abs(dz) <= BEAM_DZ_EPS) return 0
+              const zLi = levels[li].elevation
+              const z = zLi + dz
+              const [ib, it] = colSpan(c.col)
+              const key = `${beam.name}–${c.name}`
+              if (columnIsInclined(c.col)) {
+                slopedArms.set(key, 'pilar inclinado')
+                return 0
+              }
+              let near = -1
+              for (let k = ib; k <= it; k++) {
+                if (near < 0 || Math.abs(levels[k].elevation - z) < Math.abs(levels[near].elevation - z)) near = k
+              }
+              const zNear = levels[near].elevation
+              if (z > levels[it].elevation + BEAM_DZ_EPS) {
+                slopedArms.set(key, `${fmtM(z - zNear)} m acima do topo do pilar`)
+                return zNear - zLi
+              }
+              if (z < levels[ib].elevation - BEAM_DZ_EPS) {
+                slopedArms.set(key, `${fmtM(zNear - z)} m abaixo da base do pilar`)
+                return zNear - zLi
+              }
+              return Math.abs(z - zNear) < 0.2 ? zNear - zLi : dz
+            }
+            zs = { za: nodeDz(ca, ga), zb: nodeDz(cb, gb), zea: dzOf(ea), zeb: dzOf(eb) }
+            nSloped++
+          }
           const moved = dist(pa, ga) > TOL || dist(pb, gb) > TOL
           const armA = dist(ea, pa) > TOL
           const armB = dist(eb, pb) > TOL
@@ -435,6 +515,7 @@ export function buildAnalysisModel(project: Project): {
             ...(armA ? { ea } : {}),
             ...(armB ? { eb } : {}),
             ...(parentLen.has(k) ? { flangeLen: parentLen.get(k)! } : {}),
+            ...(zs ?? {}),
           })
           const endsOnColumn = colPoints.some((cp) => dist(cp, pb) <= TOL * 2)
           if (endsOnColumn || sectionChanges) pendingBreak = true
@@ -479,6 +560,19 @@ export function buildAnalysisModel(project: Project): {
       `Excentricidade viga–pilar NÃO considerada em ${[...noArm].join('; ')}: pilares próximos demais para o trecho flexível da viga — verifique o momento adicional no pilar.`,
     )
   }
+  if (nSloped > 0) {
+    warnings.push(
+      `Vigas inclinadas: ${nSloped} barra(s) fora do plano do pavimento — entram no pórtico com o comprimento real, e o peso e as cargas verticais se decompõem em flexão e força normal na barra. Nó em cota intermediária não participa do diafragma rígido; o pilar é dividido nesse ponto.`,
+    )
+  }
+  if (slopedArms.size > 0) {
+    warnings.push(
+      `Viga em desnível ligada ao pilar por braço rígido vertical em ${slopedArms.size} ligação(ões) (${[...slopedArms]
+        .slice(0, 6)
+        .map(([k, why]) => `${k}: ${why}`)
+        .join('; ')}) — o trecho entre a viga e o pavimento não foi modelado como barra; confira o pilarete ou o detalhe da ligação.`,
+    )
+  }
 
   // ---------------------------------------------------------------- membros
   const members: AMember[] = []
@@ -487,8 +581,16 @@ export function buildAnalysisModel(project: Project): {
   /** comprimento geométrico / comprimento da barra — conserva a força de cargas
    *  lineares quando um extremo foi capturado pelo nó do pilar */
   const loadScale = (mid: number): number => {
-    const ax = members[mid].axis
-    return ax ? dist(ax.a, ax.b) / Math.max(members[mid].length, 1e-9) : 1
+    const m = members[mid]
+    const ax = m.axis
+    if (ax) return dist(ax.a, ax.b) / Math.max(m.length, 1e-9)
+    // viga inclinada: a carga é dada por metro em PLANTA; na barra entra por
+    // metro de comprimento real (a força total não muda)
+    if (m.ref.kind === 'beam' && m.xLocal[2] !== 0) {
+      const plan = Math.hypot(nodes[m.nj].x - nodes[m.ni].x, nodes[m.nj].y - nodes[m.ni].y)
+      return plan / Math.max(m.length, 1e-9)
+    }
+    return 1
   }
   const addMember = (
     ni: number,
@@ -534,6 +636,16 @@ export function buildAnalysisModel(project: Project): {
       fdnDepthById.set(o.combineWithColumnId, d)
     }
   }
+
+  // nós de viga fora do pavimento: criados ANTES dos pilares, que são
+  // divididos nas cotas em que uma viga inclinada chega (issue #37)
+  for (const [li, pieces] of piecesByLevel) {
+    for (const pc of pieces) {
+      if (pc.za !== undefined) nodeAt(li, pc.a, pc.za)
+      if (pc.zb !== undefined) nodeAt(li, pc.b, pc.zb)
+    }
+  }
+  let nSplit = 0
 
   // pilares: um tramo por andar
   for (const col of project.columns) {
@@ -626,17 +738,47 @@ export function buildAnalysisModel(project: Project): {
     for (let i = iBase; i < iTop; i++) {
       const ni = getNode(i, colPosAt(col, i))
       const nj = getNode(i + 1, colPosAt(col, i + 1))
-      addMember(
-        ni,
-        nj,
-        { kind: 'column', sourceId: col.id, sourceName: col.name, spanIndex: i - iBase },
-        { bw: secInfo.bu, h: secInfo.bv },
-        xL,
-        yL,
-        zL,
-        props,
-      )
+      // viga inclinada chegando entre os dois pavimentos: o tramo vira duas ou
+      // mais barras, com um nó na cota da viga (só pilar vertical)
+      const chain = [ni]
+      if (offLevelNodes.length > 0 && !columnIsInclined(col)) {
+        const zi = levels[i].elevation
+        const zj = levels[i + 1].elevation
+        const mids = offLevelNodes
+          .map((id) => nodes[id])
+          .filter(
+            (n) => n.z > zi + BEAM_DZ_EPS && n.z < zj - BEAM_DZ_EPS && dist({ x: n.x, y: n.y }, col.pos) <= TOL * 2,
+          )
+          .sort((p, q) => p.z - q.z)
+        for (const n of mids) chain.push(n.id)
+      }
+      chain.push(nj)
+      const parts = chain.length - 1
+      if (parts > 1) nSplit++
+      for (let k = 0; k < parts; k++) {
+        addMember(
+          chain[k],
+          chain[k + 1],
+          {
+            kind: 'column',
+            sourceId: col.id,
+            sourceName: col.name,
+            spanIndex: i - iBase,
+            ...(parts > 1 ? { part: k, parts } : {}),
+          },
+          { bw: secInfo.bu, h: secInfo.bv },
+          xL,
+          yL,
+          zL,
+          props,
+        )
+      }
     }
+  }
+  if (nSplit > 0) {
+    warnings.push(
+      `${nSplit} tramo(s) de pilar dividido(s) na cota de viga inclinada — o comprimento de flambagem continua sendo o do tramo inteiro (a favor da segurança).`,
+    )
   }
 
   // vigas: uma barra por pedaço (seção do trecho); rigidez com MESA COLABORANTE
@@ -646,17 +788,23 @@ export function buildAnalysisModel(project: Project): {
   for (const [li, pieces] of piecesByLevel) {
     const planT = project.plans.find((pl) => pl.id === levels[li]?.planId)
     for (const pc of pieces) {
-      const ni = getNode(li, pc.a)
-      const nj = getNode(li, pc.b)
+      const sloped = pc.za !== undefined
+      const ni = sloped ? nodeAt(li, pc.a, pc.za!) : getNode(li, pc.a)
+      const nj = sloped ? nodeAt(li, pc.b, pc.zb!) : getNode(li, pc.b)
       // trecho flexível: extremos sobre o eixo real (braço rígido até o nó)
       const fa = pc.ea ?? pc.a
       const fb = pc.eb ?? pc.b
       const dx = fb.x - fa.x
       const dy = fb.y - fa.y
-      const L = Math.hypot(dx, dy)
-      const xL: Vec3 = [dx / L, dy / L, 0]
-      const yL: Vec3 = [0, 0, 1]
-      const zL: Vec3 = [dy / L, -dx / L, 0]
+      const Lh = Math.hypot(dx, dy)
+      // viga inclinada: x local ao longo do eixo real; z local continua
+      // horizontal e y = z × x fica no plano vertical da viga, para cima
+      const rise = sloped ? pc.zeb! - pc.zea! : 0
+      const L = Math.hypot(Lh, rise)
+      const xL: Vec3 = [dx / L, dy / L, rise / L]
+      const zL: Vec3 = [dy / Lh, -dx / Lh, 0]
+      const yL: Vec3 =
+        rise === 0 ? [0, 0, 1] : [(-dx / Lh) * (rise / L), (-dy / Lh) * (rise / L), Lh / L]
       let propsT: AMember['props'] | undefined
       if (planT) {
         const fl = flankingSlabs(planT, pc.ga ?? pc.a, pc.gb ?? pc.b, pc.section.bw)
@@ -694,6 +842,17 @@ export function buildAnalysisModel(project: Project): {
         if (pc.ea) m.offI = [pc.ea.x - pc.a.x, pc.ea.y - pc.a.y, 0]
         if (pc.eb) m.offJ = [pc.eb.x - pc.b.x, pc.eb.y - pc.b.y, 0]
       }
+      if (sloped) {
+        // o extremo flexível pode estar em cota diferente da do nó (região do
+        // nó de um pavimento, pilarete não modelado): braço rígido vertical
+        const zLi = levels[li].elevation
+        const armI = zLi + pc.zea! - nodes[ni].z
+        const armJ = zLi + pc.zeb! - nodes[nj].z
+        m.length = L
+        if (Math.abs(armI) > BEAM_DZ_EPS) m.offI = [m.offI?.[0] ?? 0, m.offI?.[1] ?? 0, armI]
+        if (Math.abs(armJ) > BEAM_DZ_EPS) m.offJ = [m.offJ?.[0] ?? 0, m.offJ?.[1] ?? 0, armJ]
+        m.levelIndex = li
+      }
       memberArc.set(m.id, { s0: pc.s0, s1: pc.s1 })
     }
   }
@@ -709,7 +868,7 @@ export function buildAnalysisModel(project: Project): {
     const acc = new Map<number, { kz: number; area: number }>()
     for (const m of members) {
       if (m.ref.kind !== 'beam') continue
-      if (nodes[m.ni].levelIndex !== 0) continue
+      if ((m.levelIndex ?? nodes[m.ni].levelIndex) !== 0) continue
       for (const nid of [m.ni, m.nj]) {
         if (nodes[nid].support) continue // base de pilar tem a própria fundação
         const area = (m.section.bw * m.length) / 2
@@ -788,6 +947,7 @@ export function buildAnalysisModel(project: Project): {
         (n) =>
           n.levelIndex === li &&
           n.kind === 'structural' &&
+          !n.offLevel &&
           Math.abs(n.x - colPosAt(col, li).x) < 0.05 &&
           Math.abs(n.y - colPosAt(col, li).y) < 0.05,
       )
@@ -829,12 +989,14 @@ export function buildAnalysisModel(project: Project): {
       } else {
         // trechos rígidos longitudinais: o peso do trecho dentro do apoio é
         // mantido (rateado no trecho flexível — conserva a força vertical)
-        const along = (o?: Vec3) =>
-          o ? Math.abs(o[0] * m.xLocal[0] + o[1] * m.xLocal[1] + o[2] * m.xLocal[2]) : 0
+        // só a parte HORIZONTAL do braço conta (o trecho dentro do apoio); o
+        // braço vertical de uma viga em desnível não é viga
+        const hx = m.xLocal[0] * m.xLocal[0] + m.xLocal[1] * m.xLocal[1]
+        const along = (o?: Vec3) => (o ? Math.abs(o[0] * m.xLocal[0] + o[1] * m.xLocal[1]) / hx : 0)
         const full = m.length + along(m.offI) + along(m.offJ)
         memberLoads.G[m.id].wy -= (w * full) / m.length // y local = vertical p/ cima
         transfers.members[m.id].self += w * full
-        levelG[nodes[m.ni].levelIndex] += w * full
+        levelG[m.levelIndex ?? nodes[m.ni].levelIndex] += w * full
       }
     }
   }
@@ -847,7 +1009,7 @@ export function buildAnalysisModel(project: Project): {
   }
   for (const m of members) {
     if (m.ref.kind !== 'beam') continue
-    const li = nodes[m.ni].levelIndex
+    const li = m.levelIndex ?? nodes[m.ni].levelIndex
     const byBeam = piecesIndexByLevel.get(li)
     if (!byBeam) continue
     const list = byBeam.get(m.ref.sourceId) ?? []
@@ -974,7 +1136,7 @@ export function buildAnalysisModel(project: Project): {
     const plan = project.plans.find((p) => p.id === level.planId)
     if (!plan) continue
     const levelMembers = members.filter(
-      (m) => m.ref.kind === 'beam' && nodes[m.ni].levelIndex === li,
+      (m) => m.ref.kind === 'beam' && (m.levelIndex ?? nodes[m.ni].levelIndex) === li,
     )
     // cobertura das regiões de carga (escada/reservatório) sobre as lajes
     for (const region of plan.loadRegions ?? []) {
@@ -1101,7 +1263,8 @@ export function buildAnalysisModel(project: Project): {
           const pr2 = projectOnSegment(p2, pa, pb)
           if (pr1.d <= TOL * 3 && pr2.d <= TOL * 3) {
             onEdge.push(m.id)
-            covered += m.axis ? dist(p1, p2) : m.length
+            // comprimento EM PLANTA: a viga inclinada cobre a borda pela projeção
+            covered += m.axis || m.xLocal[2] !== 0 ? dist(p1, p2) : m.length
             // a viga que termina na face do pilar apoia a borda até o eixo dele:
             // o intervalo vai até a projeção dos nós (centros dos pilares)
             const ts = [pr1.t, pr2.t]
@@ -1443,7 +1606,7 @@ export function buildAnalysisModel(project: Project): {
             nodalLoads[caseId].push({ node: master, dof: 5, value: sign * lf.F * eTor })
           } else {
             const lvlNodes = nodes.filter(
-              (nd) => nd.levelIndex === lf.levelIndex && nd.kind === 'structural',
+              (nd) => nd.levelIndex === lf.levelIndex && nd.kind === 'structural' && !nd.offLevel,
             )
             if (lvlNodes.length > 0) {
               for (const nd of lvlNodes) {
@@ -1475,6 +1638,21 @@ export function buildAnalysisModel(project: Project): {
     .filter((lw) => lw.levelIndex > 0)
 
   if (project.columns.length === 0) warnings.push('Modelo sem pilares — análise impossível.')
+
+  // VIGA INCLINADA (issue #37): até aqui `wy` da viga acumulou cargas
+  // VERTICAIS por metro de barra. Na barra inclinada elas se decompõem nos
+  // eixos locais: a parcela normal ao eixo flete a viga, a paralela vira
+  // força normal distribuída.
+  for (const m of members) {
+    if (m.ref.kind !== 'beam' || m.xLocal[2] === 0) continue
+    for (const c of CASES) {
+      const ml = memberLoads[c][m.id]
+      const wv = ml.wy
+      if (wv === 0) continue
+      ml.wx += wv * m.xLocal[2]
+      ml.wy = wv * m.yLocal[2]
+    }
+  }
 
   const model: AnalysisModel = {
     nodes,
