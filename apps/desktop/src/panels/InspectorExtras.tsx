@@ -511,7 +511,9 @@ function AlignTools({ refs }: { refs: ElementRef[] }) {
       {msg && <div style={{ color: 'var(--err)', fontSize: 11.5, marginTop: 4 }}>{msg}</div>}
       <div className="faint" style={{ fontSize: 11, lineHeight: 1.5, marginTop: 4 }}>
         A âncora é o último elemento clicado com Shift. O alinhamento usa as faces da seção do
-        pilar e a largura da viga; lajes acompanham as vigas.
+        pilar e a largura da viga; lajes acompanham as vigas. Viga reta continua reta: se o eixo
+        dela ainda passa dentro do pilar alinhado, o pilar se desloca sob a viga e a ligação fica
+        excêntrica (considerada na análise).
       </div>
     </div>
   )

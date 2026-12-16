@@ -272,7 +272,93 @@ export function alignInProject(
     cur = next
     moved++
   }
-  return moved > 0 ? { project: cur, moved } : 'none'
+  return moved > 0 ? { project: keepBeamsStraight(p, cur, refs), moved } : 'none'
+}
+
+/** distância de `q` à reta que passa por `a` e `b` (m) */
+const offLine = (q: Vec2, a: Vec2, b: Vec2) => {
+  const L = Math.hypot(b.x - a.x, b.y - a.y)
+  if (L < 1e-9) return Math.hypot(q.x - a.x, q.y - a.y)
+  return Math.abs((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x)) / L
+}
+
+/**
+ * Alinhar pilares pela face não entorta as vigas (issue #55, item 5.3).
+ *
+ * O pilar movido arrasta os vértices que estavam no centro dele; com seções
+ * diferentes ou giradas, os centros deixam de ficar em linha e a viga que era
+ * reta virava um "V". Aqui o vértice volta para o eixo da viga sempre que:
+ *  - a viga ERA reta naquele ponto (vértice intermediário colinear com os
+ *    vizinhos, ou trecho de ponta horizontal/vertical) e deixou de ser; e
+ *  - o ponto sobre o eixo continua dentro da seção do pilar na posição nova.
+ * A ligação fica excêntrica e a análise a trata por braço rígido
+ * (NBR 6118 §14.6.2.1), como já faz para vigas lançadas fora do centro.
+ * Viga que já estava torta, ou deslocamento maior que a seção, seguem como
+ * antes: o vértice acompanha o pilar.
+ */
+function keepBeamsStraight(before: Project, after: Project, refs: GeoRef[]): Project {
+  const TOL = 1e-3
+  let cur = after
+  for (const r of refs) {
+    if (r.kind !== 'column') continue
+    const c0 = before.columns.find((c) => c.id === r.id)
+    const c1 = cur.columns.find((c) => c.id === r.id)
+    const box = elementBounds(cur, r)
+    if (!c0 || !c1 || !box) continue
+    if (Math.hypot(c1.pos.x - c0.pos.x, c1.pos.y - c0.pos.y) < 1e-6) continue
+    const at = (q: Vec2, m: Vec2) => Math.hypot(q.x - m.x, q.y - m.y) < 0.02
+    const inside = (q: Vec2) =>
+      q.x >= box.minX - 1e-6 && q.x <= box.maxX + 1e-6 && q.y >= box.minY - 1e-6 && q.y <= box.maxY + 1e-6
+    const plans = cur.plans.map((pl, k) => {
+      const pl0 = before.plans[k]
+      if (!pl0) return pl
+      // ponto do eixo que cada viga pede para o vértice arrastado
+      const targets: Vec2[] = []
+      pl.beams.forEach((b, bi) => {
+        const b0 = pl0.beams[bi]
+        if (!b0 || b0.id !== b.id || b0.path.length !== b.path.length) return
+        const n = b.path.length
+        b.path.forEach((v, i) => {
+          if (!at(v, c1.pos) || !at(b0.path[i], c0.pos)) return
+          if (i > 0 && i < n - 1) {
+            const [a, q] = [b.path[i - 1], b.path[i + 1]]
+            if (offLine(b0.path[i], b0.path[i - 1], b0.path[i + 1]) > TOL) return // já era torta
+            if (offLine(v, a, q) <= TOL) return // continua reta
+            const L2 = (q.x - a.x) ** 2 + (q.y - a.y) ** 2
+            if (L2 < 1e-12) return
+            const t = ((v.x - a.x) * (q.x - a.x) + (v.y - a.y) * (q.y - a.y)) / L2
+            targets.push({ x: a.x + t * (q.x - a.x), y: a.y + t * (q.y - a.y) })
+          } else {
+            const j = i === 0 ? 1 : n - 2
+            const [o0, o1] = [b0.path[j], b.path[j]]
+            const wasH = Math.abs(b0.path[i].y - o0.y) <= TOL
+            const wasV = Math.abs(b0.path[i].x - o0.x) <= TOL
+            if (wasH && Math.abs(v.y - o1.y) > TOL) targets.push({ x: v.x, y: o1.y })
+            else if (wasV && Math.abs(v.x - o1.x) > TOL) targets.push({ x: o1.x, y: v.y })
+          }
+        })
+      })
+      if (targets.length === 0) return pl
+      const t0 = targets[0]
+      // vigas pedindo pontos diferentes (ou fora da seção): fica como o arrasto deixou
+      if (!targets.every((t) => Math.hypot(t.x - t0.x, t.y - t0.y) <= TOL) || !inside(t0)) return pl
+      const r6 = (v: number) => Math.round(v * 1e6) / 1e6 + 0
+      const to = { x: r6(t0.x), y: r6(t0.y) }
+      // tudo o que foi arrastado com o pilar vai junto: o nó continua único
+      const mv = (q: Vec2) => (at(q, c1.pos) ? to : q)
+      return {
+        ...pl,
+        beams: pl.beams.map((b) => ({ ...b, path: b.path.map(mv) })),
+        slabs: pl.slabs.map((x) => ({ ...x, polygon: x.polygon.map(mv) })),
+        loadRegions: pl.loadRegions.map((x) => ({ ...x, polygon: x.polygon.map(mv) })),
+        ...(pl.masonryWalls
+          ? { masonryWalls: pl.masonryWalls.map((w) => ({ ...w, path: w.path.map(mv) })) }
+          : {}),
+      }
+    })
+    cur = { ...cur, plans }
+  }
+  return cur
 }
 
 /**

@@ -868,6 +868,30 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.80 — Issue #55 (item 5.3): alinhar pilares sem entortar a viga
+
+> Relato de @Eng-Carlos na #55: P4 e P6 nas pontas, P3 no meio
+> com a seção girada, V1 ligando os três — a V1 aparecia inclinada, em "V".
+> Reproduzido: o giro sozinho não move a viga. O "V" surgia ao alinhar os
+> pilares pela face: o centro do P3 descia 5 cm e levava o vértice da V1.
+
+- [x] **Alinhar mantém a viga reta**: ao alinhar pilares (botões do inspetor
+  ou Alt+L/R/T/B/C/E), o vértice da viga fica no eixo dela sempre que a viga
+  era reta naquele ponto e o eixo continua passando dentro da seção do pilar.
+  O pilar se desloca sob a viga; lajes e vigas que chegam no mesmo nó ficam
+  junto
+- [x] **Ligação excêntrica na análise**: a diferença entre o eixo da viga e o
+  centro do pilar entra por braço rígido (NBR 6118 §14.6.2.1), com o aviso de
+  excentricidade que já existia para vigas lançadas fora do centro
+- [x] **O que não muda**: viga que já estava torta é endireitada como antes
+  (o vértice segue o pilar); deslocamento maior que a seção leva o vértice
+  junto, para o modelo seguir conectado; arrastar um pilar à mão continua
+  levando os vértices
+- [x] Texto do painel "Alinhar" explica o comportamento
+- [x] **Testes**: 9 novos (1361 no total), com o pórtico do relato
+- [ ] Fica de fora, do restante do item 5 da #55: excentricidade viga–pilar
+  definida por valor no inspetor da ligação
+
 ## v0.2.79 — Issue #53: vazios na armação de lajes
 
 > Relato de @evandromiqueletto-oss: a planta de forma mostrava o vazio da

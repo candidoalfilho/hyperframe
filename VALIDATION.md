@@ -157,6 +157,11 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   para φ12,5. No edifício de exemplo, positiva de V1 no pilar de 25 cm: cabem 25 − 3 =
   22 cm, exigidos 10 cm ⇒ reta; negativa da mesma ponta na cobertura: ℓb,nec 26,5 cm >
   22 cm de reto, completada pela perna da dobra.
+- Alinhar pilares pela face (v0.2.80): pórtico de 10 × 3,88 m, pilares 14×24, V1 de
+  14×50 em y = 0,12 m passando por P4, P3 e P6. Com o P3 girado e alinhado pela face de
+  baixo, o centro dele vai a y = 0,07 m e a V1 fica onde estava: excentricidade de
+  12 − 7 = 5 cm, tratada por braço rígido (§14.6.2.1). Nd do P3 com a ligação centrada:
+  18,58 kN; com a excêntrica: 18,53 kN (diferença de 0,3%).
 - Reforço de abertura em laje (v0.2.79): ESC1 de 1,40 × 2,80 m na L5 do edifício de
   exemplo, analogia de grelha, C30 e CA-50. Ancoragem da barra φ 10 em boa aderência:
   fctd = 0,7·0,3·30^(2/3)/1,4 = 1,448 MPa; fbd = 2,25·1,0·1,0·1,448 = 3,259 MPa;
