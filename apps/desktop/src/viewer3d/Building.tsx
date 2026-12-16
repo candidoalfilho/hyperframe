@@ -112,7 +112,11 @@ export default function Building() {
   // estrutura indeformada vira fantasma quando a deformada está visível
   // …e também quando as armaduras estão à mostra (o concreto não pode escondê-las)
   const showRebar = useStore((s) => s.d3.showRebar)
-  const ghostAll = hasResults && ((showDeformed && activeComboId !== null) || showRebar)
+  // …e quando há diagrama de esforços: o momento vai no lado tracionado, e o
+  // positivo das vigas ficaria escondido dentro do concreto (issue #54)
+  const showDiagram = useStore((s) => s.d3.diagram !== 'none')
+  const ghostAll =
+    hasResults && (((showDeformed || showDiagram) && activeComboId !== null) || showRebar)
 
   const handleClick = (kind: SolidKind, id: string) => (e: ThreeEvent<MouseEvent>) => {
     if (e.delta > 5) return // arrasto do orbit — não é clique de seleção

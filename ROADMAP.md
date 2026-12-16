@@ -868,6 +868,37 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.78 — Issue #54: diagramas de esforços na vista 3D
+
+> Relato de @evandromiqueletto-oss: o mesmo momento aparecia de um lado da viga
+> no 3D e do outro no inspetor, e "Isolar pavimento ativo" não valia para os
+> diagramas.
+
+- [x] **Momentos no lado tracionado, como no inspetor**: Mz e My passam a ser
+  desenhados do lado da fibra tracionada — nas vigas, positivo embaixo e
+  negativo em cima. Antes a fita seguia o eixo local (positivo para cima). Os
+  valores e os sinais não mudam, e a cor continua seguindo o sinal (positivo
+  laranja, negativo azul). N continua igual
+- [x] **"Isolar pavimento ativo" vale para os diagramas**: só as barras que
+  tocam o nível — as vigas dele e os tramos de pilar acima e abaixo. A escala
+  não muda ao isolar, para os andares continuarem comparáveis
+- [x] **Legenda** no canto da vista: esforço, combinação, cores, convenção em
+  uso e os valores máximo e mínimo das barras desenhadas
+- [x] **Rótulos de máximo e mínimo** do elemento selecionado: numa viga, o
+  negativo de cada apoio e o positivo de cada vão, no pavimento ativo; num
+  pilar, as pontas de cada tramo
+- [x] **Concreto fantasma com diagrama ativo**: com o momento positivo
+  embaixo, a fita ficaria escondida dentro da viga; a estrutura fica
+  translúcida, como já acontece na deformada e nas armaduras
+- [x] **Testes**: 19 novos (1333 no total), incluindo a V1 do relato (+18,56 e
+  −35,48 kN·m) e uma conferência física do lado tracionado em pilar inclinado
+- [ ] Fica de fora: alternar entre "lado tracionado" e "eixo local". O lado
+  tracionado é a convenção do inspetor e das pranchas; uma segunda convenção
+  na tela reabriria a divergência que o relato apontou
+
+**Mudança de comportamento:** quem já lia o 3D com o positivo para cima vai
+ver o diagrama de momentos espelhado. A legenda diz a convenção.
+
 ## v0.2.77 — Correções da revisão da 0.2.76 (pilares)
 
 > Segunda verificação dos pilares inclinados, com sondas novas: pilar "quase

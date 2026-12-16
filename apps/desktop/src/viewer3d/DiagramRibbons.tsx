@@ -1,18 +1,22 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
+import { Html } from '@react-three/drei'
 import { comboDiagrams, type MemberDiagrams } from '@hyperframe/engine'
-import { useStore } from '../store'
+import { selectedRefs, useStore } from '../store'
+import { fmt } from '../panels/format'
+import { buildDiagramRibbons, ribbonUnit } from './diagramGeometry'
 
 /**
  * Diagramas de esforços como fitas (triangle strips) do eixo do membro até
- * eixo + direção×(valor×escala). Cor por sinal: + laranja, − azul.
- *  - Mz (flexão em torno de z local, flecha em y local) → plotado ao longo de yLocal
- *  - My (flexão em torno de y local) → plotado ao longo de zLocal
- *  - N → plotado ao longo de yLocal
+ * eixo + direção×(valor×escala). Cor por sinal: + laranja, − azul. Momentos
+ * no lado tracionado, como no inspetor (issue #54) — a geometria e a
+ * convenção estão em `diagramGeometry.ts`.
  */
 
-const POS_COLOR = new THREE.Color('#ffa028')
-const NEG_COLOR = new THREE.Color('#4da3ff')
+export const POS_COLOR_HEX = '#ffa028'
+export const NEG_COLOR_HEX = '#4da3ff'
+const POS_COLOR = new THREE.Color(POS_COLOR_HEX)
+const NEG_COLOR = new THREE.Color(NEG_COLOR_HEX)
 const AXIS_COLOR = '#79819a'
 
 export default function DiagramRibbons() {
@@ -20,8 +24,13 @@ export default function DiagramRibbons() {
   const comboId = useStore((s) => s.d3.activeComboId)
   const diagram = useStore((s) => s.d3.diagram)
   const diagramScale = useStore((s) => s.d3.diagramScale)
+  const isolateOpt = useStore((s) => s.d3.isolateActiveLevel)
+  const activeLevelId = useStore((s) => s.activeLevelId)
+  const levels = useStore((s) => s.project.levels)
+  const selection = useStore((s) => s.selection)
+  const multi = useStore((s) => s.multi)
 
-  const geoms = useMemo(() => {
+  const data = useMemo(() => {
     if (!results || !comboId || diagram === 'none') return null
     let dg: MemberDiagrams[]
     try {
@@ -30,76 +39,35 @@ export default function DiagramRibbons() {
       console.warn('[viewer3d] comboDiagrams indisponível:', err)
       return null
     }
-    const { nodes, members } = results.model
-    const idxOf = new Map<number, number>()
-    nodes.forEach((n, i) => idxOf.set(n.id, i))
-
-    // escala automática: 1,2 m para o máximo global do esforço escolhido
-    let gmax = 0
-    members.forEach((_, mi) => {
-      const d = dg[mi]
-      if (!d) return
-      for (const v of d[diagram]) {
-        const a = Math.abs(v)
-        if (a > gmax) gmax = a
-      }
+    const activeIdx = levels.findIndex((l) => l.id === activeLevelId)
+    const labelFor = selectedRefs({ selection, multi }).flatMap((r) =>
+      r.kind === 'beam' || r.kind === 'column' ? [{ kind: r.kind, id: r.id }] : [],
+    )
+    return buildDiagramRibbons(results.model, dg, diagram, {
+      userScale: diagramScale,
+      onlyLevel: isolateOpt && activeIdx >= 0 ? activeIdx : null,
+      labelFor,
+      activeLevel: activeIdx,
     })
-    if (gmax <= 1e-9) return null
-    const scale = (1.2 / gmax) * diagramScale
+  }, [results, comboId, diagram, diagramScale, isolateOpt, activeLevelId, levels, selection, multi])
 
-    const positions: number[] = []
+  const geoms = useMemo(() => {
+    if (!data) return null
     const colors: number[] = []
-    const indices: number[] = []
-    const axisPositions: number[] = []
-
-    members.forEach((m, mi) => {
-      const d = dg[mi]
-      if (!d) return
-      const values = d[diagram]
-      const xs = d.x
-      if (!values || values.length !== xs.length || xs.length < 2) return
-      const ii = idxOf.get(m.ni)
-      const jj = idxOf.get(m.nj)
-      if (ii === undefined || jj === undefined) return
-      const ni = nodes[ii]
-      const nj = nodes[jj]
-      const dir = diagram === 'My' ? m.zLocal : m.yLocal
-
-      const base = positions.length / 3
-      for (let k = 0; k < xs.length; k++) {
-        const t = xs[k]
-        // ponto no eixo (coords do projeto)
-        const px = ni.x + m.xLocal[0] * t
-        const py = ni.y + m.xLocal[1] * t
-        const pz = ni.z + m.xLocal[2] * t
-        const v = values[k] * scale
-        const qx = px + dir[0] * v
-        const qy = py + dir[1] * v
-        const qz = pz + dir[2] * v
-        // pares [eixo_k, ponta_k], já em three.js ([x, z, -y])
-        positions.push(px, pz, -py, qx, qz, -qy)
-        const c = values[k] >= 0 ? POS_COLOR : NEG_COLOR
-        colors.push(c.r, c.g, c.b, c.r, c.g, c.b)
-      }
-      for (let k = 0; k + 1 < xs.length; k++) {
-        const a = base + 2 * k
-        indices.push(a, a + 1, a + 3, a, a + 3, a + 2)
-      }
-      axisPositions.push(ni.x, ni.z, -ni.y, nj.x, nj.z, -nj.y)
-    })
-
-    if (indices.length === 0) return null
-
+    for (const p of data.positive) {
+      const c = p ? POS_COLOR : NEG_COLOR
+      colors.push(c.r, c.g, c.b)
+    }
     const ribbon = new THREE.BufferGeometry()
-    ribbon.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    ribbon.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3))
     ribbon.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-    ribbon.setIndex(indices)
+    ribbon.setIndex(data.indices)
 
     const axis = new THREE.BufferGeometry()
-    axis.setAttribute('position', new THREE.Float32BufferAttribute(axisPositions, 3))
+    axis.setAttribute('position', new THREE.Float32BufferAttribute(data.axisPositions, 3))
 
     return { ribbon, axis }
-  }, [results, comboId, diagram, diagramScale])
+  }, [data])
 
   useEffect(() => {
     if (!geoms) return
@@ -109,7 +77,8 @@ export default function DiagramRibbons() {
     }
   }, [geoms])
 
-  if (!geoms) return null
+  if (!geoms || !data || diagram === 'none') return null
+  const unit = ribbonUnit(diagram)
   return (
     <group>
       <mesh geometry={geoms.ribbon}>
@@ -126,6 +95,30 @@ export default function DiagramRibbons() {
       <lineSegments geometry={geoms.axis} renderOrder={10}>
         <lineBasicMaterial color={AXIS_COLOR} depthTest={false} transparent opacity={0.7} />
       </lineSegments>
+      {/* máximos e mínimos do elemento selecionado */}
+      {data.labels.map((l, i) => (
+        <Html key={i} position={l.at} center zIndexRange={[1, 0]} style={{ pointerEvents: 'none' }}>
+          <div
+            data-testid="diagram-label"
+            className="mono"
+            style={{
+              fontSize: 11,
+              lineHeight: 1.2,
+              padding: '1px 5px',
+              borderRadius: 4,
+              whiteSpace: 'nowrap',
+              // afasta do ponto: negativo para cima, positivo para baixo — no nó de
+              // um pilar, onde chegam dois valores de sinais opostos, não se cobrem
+              transform: `translateY(${l.kind === 'max' ? 70 : -70}%)`,
+              background: 'var(--bg-1)',
+              color: 'var(--text)',
+              border: `1px solid ${l.kind === 'max' ? POS_COLOR_HEX : NEG_COLOR_HEX}`,
+            }}
+          >
+            {fmt(l.value, diagram === 'N' ? 1 : 2)} {unit}
+          </div>
+        </Html>
+      ))}
     </group>
   )
 }

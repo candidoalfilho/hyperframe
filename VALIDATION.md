@@ -157,6 +157,13 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   para φ12,5. No edifício de exemplo, positiva de V1 no pilar de 25 cm: cabem 25 − 3 =
   22 cm, exigidos 10 cm ⇒ reta; negativa da mesma ponta na cobertura: ℓb,nec 26,5 cm >
   22 cm de reto, completada pela perna da dobra.
+- Diagramas no 3D (v0.2.78): V1 do 4º pavimento do edifício de exemplo, ELU 1 — vão
+  central com +18,56 kN·m no meio e −35,48 kN·m nas duas pontas; no 3D o positivo fica
+  abaixo do eixo e o negativo acima, como no gráfico do inspetor. Lado tracionado
+  conferido por um caso físico: pilar isolado, engastado na base e inclinado, só com o
+  peso próprio — flete para o lado da inclinação e a fibra tracionada na base é a do
+  lado oposto; a fita sai desse lado com o topo deslocado em +x e em −y, com a seção a
+  0° e a 90° (cobre Mz e My).
 - Combinações do pilar (v0.2.77): seção 25×60, C30, 6 φ 12,5, cobrimento 3 cm. Duas
   combinações com o mesmo Mu = 57,42 kN·m: Nd = 1210 kN com Mv = 39,93 (utilização 60,5%)
   e Nd = 807 kN com Mv = 26,63 (64,6%) — menos normal e MENOS momento, e ainda assim a
