@@ -72,6 +72,20 @@ export {
   remapBeamDz,
 } from './model/beamAxis'
 export type { BeamAxisInfo, BeamSegmentAxis } from './model/beamAxis'
+export {
+  ELEVATION_LABEL,
+  ELEVATION_LOOKING,
+  ELEVATION_SIDES,
+  buildElevationView,
+  elevationU,
+} from './drawing/elevationView'
+export type {
+  ElevationLevel,
+  ElevationPoint,
+  ElevationShape,
+  ElevationSide,
+  ElevationViewModel,
+} from './drawing/elevationView'
 export { checkConsistency, type ConsistencyIssue, type IssueSeverity } from './model/consistency'
 
 export * from './geometry/geometry'

@@ -868,6 +868,35 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.82 — Issue #55 (entrega 1): vistas de elevação
+
+> Documento de @Eng-Carlos na #55, dividido em oito entregas. A primeira são
+> as vistas ortogonais de elevação com as linhas de nível (itens 2.1, 2.3 e
+> 3.1), base gráfica para editar os níveis na entrega seguinte.
+
+- [x] **Quatro elevações** — Norte, Sul, Leste e Oeste — no lugar da planta,
+  escolhidas num seletor de orientação (Planta · N · S · L · O). Os três
+  modos de vista continuam: a elevação também aparece ao lado do 3D
+- [x] **Projeção ortogonal** da estrutura inteira: pilares, vigas e lajes de
+  todos os pavimentos, sem perspectiva. As peças mais distantes ficam mais
+  apagadas; pilares e vigas inclinados aparecem com a inclinação real
+- [x] **Linhas de nível** com nome e cota à esquerda e o pé-direito entre
+  elas à direita; o pavimento ativo fica destacado
+- [x] **Zoom, deslocar e enquadrar**: roda do mouse, arrastar e botão de
+  enquadrar; a vista se reenquadra sozinha ao abrir, ao trocar de lado e ao
+  mudar o tamanho da área
+- [x] **Seleção sincronizada**: clicar numa peça a seleciona na planta, no 3D
+  e no inspetor; clicar numa viga ou laje também ativa o pavimento dela;
+  clicar na linha de um nível torna o pavimento ativo
+- [x] **Testes**: 16 novos (1427 no total)
+- [ ] Entregas seguintes da #55: (2) editar níveis na elevação — arrastar a
+  linha, digitar a cota, criar e renomear; (3) plantas × níveis e
+  pré-visualização; (4) posição vertical de pilares e lajes; (5) visibilidade
+  por categoria e seleção múltipla nas elevações; (6) origem e eixos; (7)
+  lajes de contorno irregular; (8) elevações nas pranchas, com PDF e DXF
+- [ ] Fica de fora desta entrega: escadas, reservatórios, fundações e cargas
+  na elevação; edição de elementos pela elevação
+
 ## v0.2.81 — Issue #37: vigas inclinadas (fatia 1)
 
 > Continuação da #37 (pedido de @Eng-Carlos, vindo da #32): depois do pilar

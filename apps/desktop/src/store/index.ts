@@ -33,6 +33,7 @@ import {
   REGION_PRESETS,
   type AnalysisResults,
   type Beam,
+  type ElevationSide,
   type AutoDimOptions,
   type Column,
   type ColumnRebarOverride,
@@ -292,6 +293,8 @@ export interface HFState {
   // ---- ui ----
   tool: Tool
   viewMode: ViewMode
+  /** vista de elevação aberta no lugar da planta (issue #55); null = planta */
+  elevation: ElevationSide | null
   activeLevelId: string
   selection: ElementRef | null
   /**
@@ -375,6 +378,7 @@ export interface HFState {
     value: number,
   ) => 'ok' | 'same' | 'invalid' | 'duplicate'
   setViewMode: (v: ViewMode) => void
+  setElevation: (side: ElevationSide | null) => void
   setActiveLevel: (id: string) => void
   select: (ref: ElementRef | null) => void
   /** Shift+clique: inclui/retira o elemento da seleção múltipla */
@@ -658,6 +662,7 @@ export const useStore = create<HFState>()(
 
       tool: 'select',
       viewMode: 'split',
+      elevation: null,
       activeLevelId: firstEditableLevel(initialProject),
       selection: null,
       multi: [],
@@ -886,6 +891,7 @@ export const useStore = create<HFState>()(
         set({ osnap: next })
       },
       setViewMode: (viewMode) => set({ viewMode }),
+      setElevation: (elevation) => set({ elevation }),
       setActiveLevel: (activeLevelId) => set({ activeLevelId }),
       select: (selection) => set({ selection, multi: selection ? [selection] : [] }),
       toggleSelect: (ref) =>
