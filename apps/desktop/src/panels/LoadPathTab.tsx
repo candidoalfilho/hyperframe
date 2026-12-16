@@ -1015,8 +1015,14 @@ function Details({
       {el.kind === 'column' && (
         <>
           <div style={head}>
-            <span>Normal no tramo</span>
+            <span>{el.inclined ? 'Carga vertical no tramo' : 'Normal no tramo'}</span>
           </div>
+          {el.inclined && (
+            <div className="faint" style={{ fontSize: 11, marginBottom: 4 }}>
+              Pilar inclinado: aqui entra só a parte vertical. A força normal da barra é maior e está na aba Pilares,
+              com o empuxo horizontal.
+            </div>
+          )}
           <div style={line}>
             <span className="muted">no topo</span>
             <span className="mono">{fmt(el.nTop ?? 0, 1)} kN</span>

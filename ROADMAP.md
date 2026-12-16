@@ -868,6 +868,43 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.77 — Correções da revisão da 0.2.76 (pilares)
+
+> Segunda verificação dos pilares inclinados, com sondas novas: pilar "quase
+> vertical" comparado com o vertical, equilíbrio global em várias
+> configurações e todas as abas com o modelo inclinado. Saíram dois defeitos.
+
+- [x] **Dimensionamento de pilares — combinação que ficava de fora** (defeito
+  ANTIGO, de todos os pilares, contra a segurança): a flexo-compressão era
+  verificada só em sete solicitações escolhidas entre todas as combinações ×
+  tramos (maior Nd, menor Nd, maior Mu, maior Mv…). Quando duas combinações
+  empatavam no momento, a de menor normal — a pior abaixo do ponto balanceado
+  — podia ficar de fora e a utilização saía menor que a real. Agora entram
+  todas as solicitações que não são dominadas por outra com a mesma normal e
+  momentos maiores ou iguais (NBR 6118 §11.8.2, NBR 8681 §4.3.3: a segurança
+  vale para cada combinação última); na seção em L entram todas. **A
+  utilização de alguns pilares sobe** — no edifício de exemplo, P2 e P3 de 55%
+  para 66% e P10 e P11 de 75% para 80%, com a mesma armadura; em projetos no
+  limite a armadura pode aumentar. A verificação de armadura editada pelo
+  engenheiro usa a mesma lista
+- [x] **Caminho das cargas com pilar inclinado**: o tramo inclinado entrava
+  com a força normal da barra no lugar da carga vertical, e o selo acusava
+  "aplicado ≠ reações" com o equilíbrio certo. Agora desce a componente
+  vertical (N·cos θ mais a parte vertical dos cortantes); o cartão do tramo
+  passa a dizer "Carga vertical no tramo" e aponta a aba Pilares para a normal
+- [x] **Testes**: 10 novos (1314 no total) — força bruta da seleção contra
+  todas as solicitações em 160 nuvens de 120 pontos (retangular, circular e
+  L), o caso real do P8, "quase vertical = vertical" no edifício de exemplo e
+  o fechamento do caminho das cargas com pilares inclinados nas duas direções
+- [x] Conferido de novo, sem defeito: equilíbrio global (ΣFx = ΣFy = 0 e ΣFz
+  = carga + peso próprio pelo comprimento real) em quatro configurações,
+  sólido e armaduras 3D do "quase vertical" coincidindo com o vertical em
+  todas as formas e rotações, planta em todos os níveis, consistência, todas
+  as abas e pranchas, DXF, memorial e salvar/reabrir
+
+**Custo:** o dimensionamento dos pilares verifica mais pontos; a análise do
+edifício de exemplo passou de cerca de 80 ms para cerca de 220 ms no motor.
+
 ## v0.2.76 — Issue #37 (fatia 1): pilares inclinados
 
 > Pedido do Eng. Carlos (prioridade 2 da #32): pilares inclinados, comuns em
