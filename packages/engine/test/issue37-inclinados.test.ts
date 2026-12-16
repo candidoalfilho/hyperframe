@@ -13,6 +13,7 @@ import {
   projectAtPlan,
 } from '../src/model/columnAxis'
 import { checkConsistency } from '../src/model/consistency'
+import { computeLoadPath } from '../src/analysis/loadPath'
 import { buildRebar3D } from '../src/design/rebar3d'
 import { buildFormworkDrawing } from '../src/drawing/formwork'
 import { buildColumnElevationDrawing } from '../src/drawing/columnElevation'
@@ -376,5 +377,46 @@ describe('avisos de consistência e memorial', () => {
     const q = createEmptyProject({ ...params, numFloors: 1 })
     q.columns.push(col(q, { id: 'a', name: 'P1', pos: { x: 0, y: 0 } }))
     expect(text(q)).not.toContain('8.1 Pilares inclinados')
+  })
+})
+
+describe('caminho das cargas com pilar inclinado', () => {
+  // dois pilares inclinados para dentro, um em cada direção da seção, e um vertical
+  const p = createEmptyProject({ ...params, numFloors: 2 })
+  p.columns.push(
+    col(p, { id: 'a', name: 'P1', pos: { x: 0, y: 0 }, topOffset: { x: 1, y: 0 } }),
+    col(p, { id: 'b', name: 'P2', pos: { x: 6, y: 0 }, topOffset: { x: 0, y: 0.6 }, rotationDeg: 90 }),
+    col(p, { id: 'c', name: 'P3', pos: { x: 3, y: 5 } }),
+  )
+  const r = analyze(p)
+
+  it('fecha: aplicado = reações e nenhum nó desequilibrado', () => {
+    for (const sel of [
+      { label: 'G', factors: { G: 1 }, stiffness: 'els' as const },
+      { label: 'G+Q', factors: { G: 1, Q: 1 }, stiffness: 'els' as const },
+    ]) {
+      const lp = computeLoadPath(p, r, sel)
+      expect(lp.check.applied).toBeGreaterThan(10)
+      expect(Math.abs(lp.check.applied - lp.check.reactions)).toBeLessThan(1e-6)
+      // antes da correção o tramo entrava com a normal da barra no lugar da
+      // carga vertical e o nó não fechava
+      expect(lp.check.residual).toBeLessThan(1e-6)
+    }
+  })
+
+  it('o tramo inclinado desce a carga VERTICAL: na base, a reação da fundação', () => {
+    const lp = computeLoadPath(p, r, { label: 'G', factors: { G: 1 }, stiffness: 'els' })
+    for (const id of ['a', 'b', 'c']) {
+      const c = lp.columns.find((x) => x.columnId === id)!
+      const last = c.steps[c.steps.length - 1]
+      expect(last.nBase).toBeCloseTo(c.foundation!, 6)
+    }
+    const el = lp.elements.find((e) => e.kind === 'column' && e.id === 'a')!
+    expect(el.inclined).toBe(true)
+    expect(lp.elements.find((e) => e.kind === 'column' && e.id === 'c')!.inclined).toBeUndefined()
+    // pilar isolado: a carga vertical na base é o peso próprio, W = 25·0,08·√37 = 12,166 kN
+    // (a normal da barra é W·cos θ = 12,000 kN — era ela que entrava antes)
+    const w = 25 * 0.08 * Math.hypot(6, 1)
+    expect(lp.columns.find((x) => x.columnId === 'a')!.foundation!).toBeCloseTo(w, 6)
   })
 })

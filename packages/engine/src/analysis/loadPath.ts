@@ -44,9 +44,15 @@ export interface LoadPathElement {
   /** soma do que recebe de outros elementos e do que entrega, kN */
   received: number
   delivered: number
-  /** tramo de pilar: compressão no topo e na base, kN (negativo = tração) */
+  /**
+   * tramo de pilar: carga vertical no topo e na base, kN (negativo = tração).
+   * No pilar vertical é a própria força normal; no inclinado, a componente
+   * vertical da normal e dos cortantes (a normal da barra é maior).
+   */
   nTop?: number
   nBase?: number
+  /** tramo de pilar inclinado (issue #37) */
+  inclined?: boolean
   /** laje: parcela sem apoio que a receba (não aplicada), kN */
   lost?: number
   pos?: Vec2
@@ -273,9 +279,19 @@ export function computeLoadPath(
         downI[mi] += factor * d.Vy[0]
         downJ[mi] -= factor * d.Vy[last]
       } else {
-        // pilar (x local ↑, N de tração +): compressão na base empurra o nó de baixo
-        downI[mi] -= factor * d.N[0]
-        downJ[mi] += factor * d.N[last]
+        // pilar (x local ↑, N de tração +): compressão na base empurra o nó de baixo.
+        // No pilar INCLINADO (issue #37) a carga vertical é a componente vertical
+        // de N e dos cortantes: N·xz − Vy·yz − Vz·zz (xz = 1 e yz = zz = 0 no vertical).
+        const xz = m.xLocal[2]
+        const yz = m.yLocal[2]
+        const zz = m.zLocal[2]
+        if (yz === 0 && zz === 0) {
+          downI[mi] -= factor * d.N[0]
+          downJ[mi] += factor * d.N[last]
+        } else {
+          downI[mi] -= factor * (d.N[0] * xz - d.Vy[0] * yz - d.Vz[0] * zz)
+          downJ[mi] += factor * (d.N[last] * xz - d.Vy[last] * yz - d.Vz[last] * zz)
+        }
       }
     })
     for (const r of cr.reactions) fzUp.set(r.nodeId, (fzUp.get(r.nodeId) ?? 0) + factor * r.fz)
@@ -327,6 +343,7 @@ export function computeLoadPath(
       addPart(e, 'Peso próprio', gf * own.self)
       e.nTop = -downJ[mi]
       e.nBase = downI[mi]
+      if (m.yLocal[2] !== 0 || m.zLocal[2] !== 0) e.inclined = true
     }
   })
 

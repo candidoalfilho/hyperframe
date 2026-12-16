@@ -127,22 +127,7 @@ export function runColumnDesign(
 
     if (raw.length === 0) continue
 
-    // conjunto governante (evita 13 combos × 8 tramos na integração)
-    const pick = (score: (d: RawDemand) => number): RawDemand =>
-      raw.reduce((best, d) => (score(d) > score(best) ? d : best), raw[0])
-    const governing = new Map<string, RawDemand>()
-    for (const d of [
-      pick((x) => x.nd),
-      pick((x) => -x.nd),
-      pick((x) => x.mu),
-      pick((x) => x.mv),
-      pick((x) => x.mu + x.mv),
-      pick((x) => x.mu / (x.nd + 1)),
-      pick((x) => x.mv / (x.nd + 1)),
-    ]) {
-      governing.set(`${d.label}|${d.nd.toFixed(1)}|${d.mu.toFixed(1)}|${d.mv.toFixed(1)}`, d)
-    }
-    const demands = [...governing.values()]
+    const demands = selectColumnDemands(raw, info.kind !== 'L')
     const lambdaU = Math.max(...raw.map((d) => d.lambdaU))
     const lambdaV = Math.max(...raw.map((d) => d.lambdaV))
     const needsRigorous = raw.some((d) => d.needsRigorous)
@@ -305,6 +290,59 @@ export function runColumnDesign(
     })
   }
   return out.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }))
+}
+
+
+/**
+ * Solicitações que o dimensionamento do pilar precisa verificar.
+ *
+ * TODAS as combinações × tramos têm de ser atendidas (NBR 6118 §11.8.2 e
+ * NBR 8681 §4.3.3 — a segurança é verificada para cada combinação última).
+ * Para não integrar a seção centenas de vezes, saem só as solicitações
+ * DOMINADAS: as que têm outra com a mesma normal (degraus de 25 kN, os mesmos
+ * da curva de interação) e momentos maiores ou iguais nas duas direções — a
+ * utilização dessas nunca é a maior. A dominância vale para seções com dois
+ * eixos de simetria (retangular e circular), em que a utilização cresce com
+ * cada momento; `symmetric = false` (seção em L) mantém todas.
+ *
+ * Até a 0.2.76 entravam só sete escolhas (maior Nd, menor Nd, maior Mu, maior
+ * Mv…). Num empate de momento entre duas combinações, a de menor normal — a
+ * pior abaixo do ponto balanceado — podia ficar de fora, e a utilização saía
+ * menor que a real. As sete continuam na frente: são as que mais reprovam um
+ * arranjo insuficiente, e a busca descarta o arranjo cedo.
+ */
+export function selectColumnDemands<T extends ColumnDemandPoint>(raw: T[], symmetric: boolean): T[] {
+  if (raw.length === 0) return []
+  const keyOf = (d: T) => `${d.label}|${d.nd.toFixed(1)}|${d.mu.toFixed(1)}|${d.mv.toFixed(1)}`
+  const pick = (score: (d: T) => number): T => raw.reduce((best, d) => (score(d) > score(best) ? d : best), raw[0])
+  const governing = new Map<string, T>()
+  for (const d of [
+    pick((x) => x.nd),
+    pick((x) => -x.nd),
+    pick((x) => x.mu),
+    pick((x) => x.mv),
+    pick((x) => x.mu + x.mv),
+    pick((x) => x.mu / (x.nd + 1)),
+    pick((x) => x.mv / (x.nd + 1)),
+  ]) {
+    governing.set(keyOf(d), d)
+  }
+  const byN = new Map<number, T[]>()
+  for (const d of raw) {
+    const k = Math.round(d.nd / 25)
+    const list = byN.get(k)
+    if (list) list.push(d)
+    else byN.set(k, [d])
+  }
+  for (const list of byN.values()) {
+    list.forEach((d, i) => {
+      const dominated =
+        symmetric &&
+        list.some((o, j) => j !== i && o.mu >= d.mu && o.mv >= d.mv && (o.mu > d.mu || o.mv > d.mv || j < i))
+      if (!dominated) governing.set(keyOf(d), d)
+    })
+  }
+  return [...governing.values()]
 }
 
 /** momento de cálculo por direção com mínimo + 2ª ordem local */

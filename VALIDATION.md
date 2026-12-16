@@ -157,6 +157,17 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   para φ12,5. No edifício de exemplo, positiva de V1 no pilar de 25 cm: cabem 25 − 3 =
   22 cm, exigidos 10 cm ⇒ reta; negativa da mesma ponta na cobertura: ℓb,nec 26,5 cm >
   22 cm de reto, completada pela perna da dobra.
+- Combinações do pilar (v0.2.77): seção 25×60, C30, 6 φ 12,5, cobrimento 3 cm. Duas
+  combinações com o mesmo Mu = 57,42 kN·m: Nd = 1210 kN com Mv = 39,93 (utilização 60,5%)
+  e Nd = 807 kN com Mv = 26,63 (64,6%) — menos normal e MENOS momento, e ainda assim a
+  pior, porque as duas estão abaixo do ponto balanceado. A seleção antiga ficava com a
+  primeira; a nova entrega 64,6% e a combinação de 807 kN como governante. Em 160 nuvens
+  de 120 solicitações ao acaso, a utilização da seleção é igual à de todas as
+  solicitações (12 casas). Caminho das cargas com pilar inclinado: pilar 20×40 isolado
+  com o topo deslocado 1 m em 6 m, só o peso próprio — W = 25·0,08·√37 = 12,166 kN,
+  N = W·cos θ = 12,000 kN e V = W·sen θ = 2,000 kN na base; a carga vertical que desce
+  é N·cos θ + V·sen θ = 11,837 + 0,329 = 12,166 kN, igual à reação da fundação (antes
+  entrava N = 12,000 e o nó não fechava por 0,166 kN).
 - Pilar inclinado (v0.2.76): pilar 20×40 engastado na base e livre no topo, com o topo
   deslocado 1,00 m em 3,00 m de altura — θ = atan(1/3) = 18,43°, L = √10 = 3,1623 m. Só o
   peso próprio: W = 25·0,20·0,40·3,1623 = 6,3246 kN; na base, N = −W·cos θ = −6,00 kN,
