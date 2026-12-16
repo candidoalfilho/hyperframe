@@ -649,8 +649,51 @@ export interface SlabDesignResultItem {
   vibration?: { f1: number; fcrit: number; limit: number; ok: boolean }
   /** cargas concentradas/lineares sobre a laje — ausente se não houver */
   concentrated?: SlabConcentratedCheck
+  /** aberturas (furos, vãos de escada) sobre a laje — ausente se não houver */
+  openings?: SlabOpeningDetail[]
   status: 'ok' | 'atencao' | 'falha'
   notes: string[]
+}
+
+/** abertura de uma laje e o reforço das suas bordas (issue #53) */
+export interface SlabOpeningDetail {
+  regionId: string
+  /** nome da região que abre a laje (ESC1, F1…) */
+  name: string
+  /** contorno recortado pela laje, m */
+  polygon: Vec2[]
+  /** retângulo envolvente, m */
+  box: { x0: number; x1: number; y0: number; y1: number }
+  /**
+   * Reforço dimensionado — só quando o método de cálculo considera a abertura
+   * (grelha). `null` = o método não considera (Marcus, nervurada, treliçada):
+   * a verificação é manual (NBR 6118 §13.2.5.2).
+   */
+  reinforcement: SlabOpeningReinforcement | null
+}
+
+/**
+ * Reforço de borda e de canto de uma abertura (NBR 6118 §20.2): repõe, junto
+ * às bordas, a armadura interrompida pelo vazio — metade de cada lado — e põe
+ * barras a 45° nos cantos, contra a fissuração.
+ */
+export interface SlabOpeningReinforcement {
+  /** bitola das barras de reforço, m */
+  phi: number
+  /** barras por borda paralela a X (repõem as barras ∥ X cortadas) */
+  nAlongX: number
+  /** barras por borda paralela a Y */
+  nAlongY: number
+  /** comprimento de ancoragem básico da bitola, m (§9.4.2.4) */
+  lb: number
+  /** comprimento das barras ∥ X = largura do vazio + 2·lb, m */
+  lengthX: number
+  /** comprimento das barras ∥ Y = altura do vazio + 2·lb, m */
+  lengthY: number
+  /** barras a 45° em cada canto */
+  diagonalsPerCorner: number
+  /** comprimento de cada barra de canto = 2·lb, m */
+  diagonalLength: number
 }
 
 /** verificação de parede de alvenaria estrutural por pavimento (NBR 16868) */

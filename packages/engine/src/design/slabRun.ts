@@ -1,8 +1,14 @@
 import { columnPosAtLevel } from '../model/columnAxis'
 import type { FloorPlan, Project, Slab, Vec2 } from '../model/types'
-import type { SlabConcentratedCheck, SlabDesignResultItem, SlabGridDesign } from '../analysis/types'
+import type {
+  SlabConcentratedCheck,
+  SlabDesignResultItem,
+  SlabGridDesign,
+  SlabOpeningDetail,
+} from '../analysis/types'
 import { dist, pointInPolygon, projectOnSegment, TOL } from '../geometry/geometry'
 import { concreteProps, coverFor, fyd as fydOf } from '../nbr/nbr6118/materials'
+import { basicAnchorage, fbd } from '../nbr/nbr6118/anchorage'
 import { designSlab, pickSlabBars, type EdgeCondition } from '../nbr/nbr6118/slabDesign'
 import { checkFloorVibration, fcritForUse } from '../nbr/nbr6118/vibration'
 import { designBeamFlexure } from '../nbr/nbr6118/beamDesign'
@@ -20,6 +26,7 @@ import {
   classifySlabColumns,
   slabExtraLoads,
   slabOpeningPolygons,
+  slabOpenings,
   slabOpeningsArea,
 } from '../analysis/buildModel'
 import { columnHalfExtents } from '../model/columnSection'
@@ -378,6 +385,9 @@ export function runSlabDesign(
       const samples = slabAsg?.bySlab.get(slab.id) ?? []
       const psi2 = project.settings.psiLive.psi2
       let openWarn = false
+      // nota da abertura: a do Marcus só vale quando a grelha não é usada (issue #53)
+      let openNote = ''
+      let openRatio = 0
       if (extras.g > 1e-9 || extras.q > 1e-9) {
         notes.push(
           `Inclui carga de região (escada/reservatório): +${extras.g.toFixed(1)} kN/m² (g), +${extras.q.toFixed(1)} kN/m² (q).`,
@@ -387,9 +397,8 @@ export function runSlabDesign(
       if (openArea > 1e-6) {
         const ratio = openArea / Math.max(polygonArea(slab.polygon), 1e-9)
         openWarn = ratio > 0.15
-        notes.push(
-          `Furo/abertura de ${(100 * ratio).toFixed(0)}% da área — o método de Marcus não considera aberturas; prever reforço nas bordas do furo (verificação manual).`,
-        )
+        openNote = `Furo/abertura de ${(100 * ratio).toFixed(0)}% da área — o método de Marcus não considera aberturas; prever reforço nas bordas do furo (verificação manual).`
+        openRatio = ratio
       }
       const kind = slab.ribbed?.lattice ? 'trelicada' : slab.ribbed ? 'nervurada' : 'macica'
 
@@ -416,7 +425,14 @@ export function runSlabDesign(
           cc ? { kx: cc.kx ?? 1, ky: cc.ky ?? 1, kw: cc.kw ?? 1 } : undefined,
         )
         if (item) {
-          item.notes.unshift(...notes)
+          item.notes.unshift(
+            ...notes,
+            ...(openNote
+              ? [
+                  `Abertura de ${(100 * openRatio).toFixed(0)}% da área considerada na grelha: as barras são interrompidas no vazio e as bordas recebem o reforço indicado abaixo.`,
+                ]
+              : []),
+          )
           if (openWarn && item.status === 'ok') item.status = 'atencao'
           if (cc && item.gridDesign) {
             const pp = pointLoadPunching(project, plan, slab, cc, item.gridDesign.asX, item.gridDesign.asY, cover, cp.fck)
@@ -430,6 +446,7 @@ export function runSlabDesign(
         }
         notes.push('Grelha indisponível p/ esta laje (sem apoios) — caindo p/ Marcus.')
       }
+      if (openNote) notes.push(openNote)
 
       const others = plan.slabs.filter((s) => s.id !== slab.id)
       // contorno sem vértices colineares (nó de viga em "T" na borda): 4 cantos
@@ -754,12 +771,46 @@ export function runSlabDesign(
       )
     }
   }
+  // aberturas das lajes dimensionadas por métodos que não as consideram
+  // (Marcus, nervurada, treliçada): entram sem reforço — verificação manual
+  for (const item of out) {
+    if (item.openings) continue
+    for (const plan of project.plans) {
+      const slab = plan.slabs.find((sl) => sl.id === item.slabId)
+      if (!slab) continue
+      const ops = slabOpenings(plan, slab)
+      if (ops.length > 0)
+        item.openings = ops.map((op) => ({
+          regionId: op.regionId,
+          name: op.name,
+          polygon: op.polygon,
+          box: openingBox(op.polygon),
+          reinforcement: null,
+        }))
+      break
+    }
+  }
   return out.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }))
 }
 
 // ---------------------------------------------------------------------------
 // método da grelha — dimensionamento por faixas + punção nos pilares internos
 // ---------------------------------------------------------------------------
+
+/** retângulo envolvente de uma abertura */
+function openingBox(poly: Vec2[]): SlabOpeningDetail['box'] {
+  let x0 = Infinity
+  let x1 = -Infinity
+  let y0 = Infinity
+  let y1 = -Infinity
+  for (const p of poly) {
+    x0 = Math.min(x0, p.x)
+    x1 = Math.max(x1, p.x)
+    y0 = Math.min(y0, p.y)
+    y1 = Math.max(y1, p.y)
+  }
+  return { x0, x1, y0, y1 }
+}
 
 interface GridMat {
   cover: number
@@ -1038,29 +1089,47 @@ function designSlabByGrid(
     )
   }
 
-  // reforço de borda dos furos: repõe a armadura interrompida (metade por
-  // lado, barras paralelas à borda) + diagonais de canto contra fissuração
-  const aPhi10 = (Math.PI * 0.01 * 0.01) / 4
-  holes.forEach((hole, i) => {
-    let hx0 = Infinity
-    let hx1 = -Infinity
-    let hy0 = Infinity
-    let hy1 = -Infinity
-    for (const p of hole) {
-      hx0 = Math.min(hx0, p.x)
-      hx1 = Math.max(hx1, p.x)
-      hy0 = Math.min(hy0, p.y)
-      hy1 = Math.max(hy1, p.y)
+  // Reforço de borda das aberturas (NBR 6118 §20.2; a verificação da laje
+  // com a abertura é a da própria grelha, §13.2.5.2): repõe a armadura
+  // interrompida — metade de cada lado, em barras paralelas à borda, ancoradas
+  // lb além do vazio (§9.4.2.4, boa aderência: laje com h < 30 cm, §9.3.1) —
+  // mais 2 barras a 45° por canto, de 2·lb, contra a fissuração de canto.
+  const PHI_REINF = 0.01
+  const aPhi10 = (Math.PI * PHI_REINF * PHI_REINF) / 4
+  const fctd = concreteProps(
+    project.settings.concrete.fck,
+    project.settings.concrete.aggregate,
+    project.settings.concrete.gammaC,
+  ).fctd
+  const lbReinf = basicAnchorage(PHI_REINF, mat.fyd, fbd(fctd, true, PHI_REINF))
+  const cmOf = (m: number) => Math.round(m * 100)
+  const openings: SlabOpeningDetail[] = []
+  slabOpenings(plan, slab).forEach((op) => {
+    const box = openingBox(op.polygon)
+    const wx = box.x1 - box.x0
+    const wy = box.y1 - box.y0
+    if (wx < 0.05 || wy < 0.05) {
+      openings.push({ regionId: op.regionId, name: op.name, polygon: op.polygon, box, reinforcement: null })
+      return
     }
-    const wx = hx1 - hx0
-    const wy = hy1 - hy0
-    if (wx < 0.05 || wy < 0.05) return
     const nX = Math.max(2, Math.ceil((fX.as * wy) / 2 / aPhi10))
     const nY = Math.max(2, Math.ceil((fY.as * wx) / 2 / aPhi10))
+    const reinforcement = {
+      phi: PHI_REINF,
+      nAlongX: nX,
+      nAlongY: nY,
+      lb: lbReinf,
+      lengthX: wx + 2 * lbReinf,
+      lengthY: wy + 2 * lbReinf,
+      diagonalsPerCorner: 2,
+      diagonalLength: 2 * lbReinf,
+    }
+    openings.push({ regionId: op.regionId, name: op.name, polygon: op.polygon, box, reinforcement })
     notes.push(
-      `Furo ${i + 1} (${wx.toFixed(2).replace('.', ',')}×${wy.toFixed(2).replace('.', ',')} m): ` +
-        `repor ${nX} φ 10 por borda paralela a X e ${nY} φ 10 por borda paralela a Y ` +
-        `(comprimento = furo + 2·lb) + 2 φ 10 a 45° por canto (§13.2.5).`,
+      `${op.name} (${wx.toFixed(2).replace('.', ',')}×${wy.toFixed(2).replace('.', ',')} m): ` +
+        `repor ${nX} φ 10 por borda paralela a X (L = ${cmOf(reinforcement.lengthX)} cm) e ${nY} φ 10 por borda paralela a Y ` +
+        `(L = ${cmOf(reinforcement.lengthY)} cm) — vazio + 2·lb, lb = ${cmOf(lbReinf)} cm (§9.4.2.4) — ` +
+        `+ 2 φ 10 a 45° por canto, L = ${cmOf(reinforcement.diagonalLength)} cm (§20.2).`,
     )
   })
 
@@ -1112,5 +1181,6 @@ function designSlabByGrid(
     gridDesign,
     status,
     notes,
+    ...(openings.length > 0 ? { openings } : {}),
   }
 }

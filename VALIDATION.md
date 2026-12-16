@@ -157,6 +157,14 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   para φ12,5. No edifício de exemplo, positiva de V1 no pilar de 25 cm: cabem 25 − 3 =
   22 cm, exigidos 10 cm ⇒ reta; negativa da mesma ponta na cobertura: ℓb,nec 26,5 cm >
   22 cm de reto, completada pela perna da dobra.
+- Reforço de abertura em laje (v0.2.79): ESC1 de 1,40 × 2,80 m na L5 do edifício de
+  exemplo, analogia de grelha, C30 e CA-50. Ancoragem da barra φ 10 em boa aderência:
+  fctd = 0,7·0,3·30^(2/3)/1,4 = 1,448 MPa; fbd = 2,25·1,0·1,0·1,448 = 3,259 MPa;
+  lb = (1,0/4)·(434,8/3,259) = 33,4 cm (> 25φ = 25 cm). Barras ∥ X: 140 + 2·33,4 = 207 cm;
+  ∥ Y: 280 + 2·33,4 = 347 cm; cantos: 2 φ 10 a 45° com 2·lb = 67 cm. Quantidade por
+  borda = armadura interrompida ÷ 2 ÷ 0,785 cm² (mínimo 2): 4 φ 10 nas bordas ∥ X e
+  2 φ 10 nas ∥ Y. Na prancha, a barra do relato (y = 6,03 m, de x = 4,855 a 7,645 m)
+  cruzava o vazio (x 5,00–6,40 · y 5,50–8,30); agora nenhuma barra entra nele.
 - Diagramas no 3D (v0.2.78): V1 do 4º pavimento do edifício de exemplo, ELU 1 — vão
   central com +18,56 kN·m no meio e −35,48 kN·m nas duas pontas; no 3D o positivo fica
   abaixo do eixo e o negativo acima, como no gráfico do inspetor. Lado tracionado
