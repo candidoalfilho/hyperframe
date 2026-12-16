@@ -8,6 +8,7 @@
 
 import type { Project } from '../model/types'
 import type { AnalysisResults, BeamSpanDesign, CaseId, FlexureDesign } from '../analysis/types'
+import { memberLevelIndex } from '../analysis/types'
 import { beamKey, computeLoadPath, slabKey, type LoadPath } from '../analysis/loadPath'
 import { slabExtraLoads, slabOpeningsArea } from '../analysis/buildModel'
 import { slabSelfWeight } from '../analysis/slabWeight'
@@ -53,7 +54,7 @@ export function beamRuns(results: AnalysisResults): Map<string, ElementRun> {
   const out = new Map<string, ElementRun>()
   model.members.forEach((m, mi) => {
     if (m.ref.kind !== 'beam') return
-    const li = model.nodes[m.ni].levelIndex
+    const li = memberLevelIndex(model, m)
     let run = out.get(m.ref.sourceId)
     if (!run) {
       run = { memberIds: [], offsets: [], total: 0, levelIndex: li }

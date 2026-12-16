@@ -1,4 +1,5 @@
 import type { Project } from '../model/types'
+import { normalizeBeamDz } from '../model/beamAxis'
 
 const MAGIC = 'hyperframe'
 
@@ -56,6 +57,12 @@ export function normalizeProject(p: Project): Project {
       // deslocamento do eixo (issue #42): só número finito e diferente de zero
       if (beam.offset !== undefined && (typeof beam.offset !== 'number' || !Number.isFinite(beam.offset) || beam.offset === 0)) {
         delete beam.offset
+      }
+      // viga inclinada (issue #37): um desnível por vértice; some se a viga é plana
+      if (beam.dz !== undefined) {
+        const dz = Array.isArray(beam.dz) ? normalizeBeamDz(beam.path, beam.dz) : undefined
+        if (dz) beam.dz = dz
+        else delete beam.dz
       }
     }
   }

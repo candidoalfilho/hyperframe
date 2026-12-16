@@ -11,6 +11,7 @@
 
 import { columnAxisInfo, columnIsInclined, columnTopPos, projectAtPlan } from '../model/columnAxis'
 import { beamPlanOutlines, offsetPolyline } from '../geometry/beamOutline'
+import { beamIsInclined, beamVertexDz } from '../model/beamAxis'
 import type { DimCategory, Project, Vec2 } from '../model/types'
 import type { Drawing, DrawingPrimitive } from './types'
 import { polygonCentroid } from '../geometry/geometry'
@@ -361,12 +362,27 @@ export function buildFormworkDrawing(
       kind: 'text',
       x: (path[0].x + path[1].x) / 2 + nx * off,
       y: (path[0].y + path[1].y) / 2 + ny * off,
-      text: `${b.name} ${sectionsTxt}`,
+      text: `${b.name} ${sectionsTxt}${beamIsInclined(b) ? ' (inclinada)' : ''}`,
       height: 0.15,
       layer: 'TEXTOS',
       rotation: ang,
       align: 'center',
     })
+    // viga inclinada (issue #37): desnível de cada vértice em relação ao pavimento, cm
+    if (beamIsInclined(b)) {
+      b.path.forEach((q, i) => {
+        const dz = beamVertexDz(b, i)
+        const v = (Math.abs(dz) * 100).toFixed(1).replace(/\.0$/, '').replace('.', ',')
+        prims.push({
+          kind: 'text',
+          x: q.x + 0.12,
+          y: q.y - 0.28,
+          text: dz === 0 ? '(±0)' : `(${dz > 0 ? '+' : '−'}${v})`,
+          height: 0.11,
+          layer: 'TEXTOS',
+        })
+      })
+    }
 
     // ---- furos na alma: marca tracejada sobre o eixo + rótulo ----
     for (const op of b.openings ?? []) {

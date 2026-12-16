@@ -15,6 +15,8 @@
  */
 
 import type { AnalysisResults, BarEndAnchorage, BeamDetailSpan } from '../analysis/types'
+import { beamDzAt, beamIsInclined } from '../model/beamAxis'
+import { memberLevelIndex } from '../analysis/types'
 import { columnSectionInfo, insetRectilinear } from '../model/columnSection'
 import { columnFrame, columnFramePoint } from '../model/columnAxis'
 import type { Project, Vec2 } from '../model/types'
@@ -195,7 +197,7 @@ export function beamSpanStations(project: Project, results: AnalysisResults): Ma
     const g = geoms.get(m.ref.sourceId)
     if (!g || g.pts.length < 2) continue
     // os pavimentos que repetem a planta têm os mesmos vãos: basta o primeiro
-    const li = model.nodes[m.ni].levelIndex
+    const li = memberLevelIndex(model, m)
     if (!firstLevel.has(m.ref.sourceId)) firstLevel.set(m.ref.sourceId, li)
     if (firstLevel.get(m.ref.sourceId) !== li) continue
     const spans = out.get(m.ref.sourceId) ?? new Map<number, [number, number]>()
@@ -457,16 +459,42 @@ export function buildRebar3D(
           const r = sts.get(d.spanIndex)
           return r && r[1] - r[0] > 0.05 ? [{ d, sa: r[0], sb: r[1] }] : []
         })
-      out.push(
-        ...beamGroups(
-          g,
-          spans,
-          level.elevation,
-          cover.beam,
-          { elementKind: 'beam', elementId: beam.id, elementName: beam.name, levelIndex: li },
-          `b:${beam.id}:${li}`,
-        ),
+      const groups = beamGroups(
+        g,
+        spans,
+        level.elevation,
+        cover.beam,
+        { elementKind: 'beam', elementId: beam.id, elementName: beam.name, levelIndex: li },
+        `b:${beam.id}:${li}`,
       )
+      // VIGA INCLINADA (issue #37): as barras são geradas no plano do pavimento
+      // e sobem ou descem com o eixo — cada ponto ganha o desnível da viga na
+      // sua posição em planta (os estribos ficam a prumo, não normais ao eixo)
+      if (beamIsInclined(beam)) {
+        const dzAtPoint = (x: number, y: number): number => {
+          let best = Infinity
+          let dz = 0
+          for (let i = 0; i + 1 < beam.path.length; i++) {
+            const a = beam.path[i]
+            const b = beam.path[i + 1]
+            const L2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2
+            if (L2 < 1e-12) continue
+            const t = Math.min(1, Math.max(0, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / L2))
+            const d = Math.hypot(x - (a.x + (b.x - a.x) * t), y - (a.y + (b.y - a.y) * t))
+            if (d < best - 1e-9) {
+              best = d
+              dz = beamDzAt(beam, i, t)
+            }
+          }
+          return dz
+        }
+        for (const gr of groups) {
+          for (const path of gr.paths) {
+            for (let k = 0; k + 2 < path.length; k += 3) path[k + 2] += dzAtPoint(path[k], path[k + 1])
+          }
+        }
+      }
+      out.push(...groups)
     }
   })
 

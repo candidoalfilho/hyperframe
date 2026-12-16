@@ -68,7 +68,8 @@ export function numberDofs(model: AnalysisModel): NumberedSystem {
       map[node.id][5] = [{ g: rz, f: 1 }]
       continue
     }
-    const masterId = masterByLevel.get(node.levelIndex)
+    // nó fora da cota do pavimento (viga inclinada): livre, sem diafragma
+    const masterId = node.offLevel ? undefined : masterByLevel.get(node.levelIndex)
     if (masterId !== undefined && masterId !== node.id) {
       // escravo: uz, rx, ry próprios (numerados aqui); ux/uy/rz virão do mestre
       map[node.id][2] = [{ g: n++, f: 1 }]
@@ -80,7 +81,7 @@ export function numberDofs(model: AnalysisModel): NumberedSystem {
   }
   // agora liga escravos aos mestres (já numerados)
   for (const node of model.nodes) {
-    if (node.support || node.kind === 'master') continue
+    if (node.support || node.kind === 'master' || node.offLevel) continue
     const masterId = masterByLevel.get(node.levelIndex)
     if (masterId === undefined || masterId === node.id) continue
     const md = masterDofs.get(masterId)

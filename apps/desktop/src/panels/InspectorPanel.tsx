@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { Fragment, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import {
   columnAxisInfo,
   columnPosAtLevel,
@@ -15,6 +15,8 @@ import {
   WALL_PRESETS,
   arcPoints,
   columnSectionInfo,
+  beamAxisInfo,
+  beamVertexDz,
   concreteProps,
   designCorbel,
   fyd as fydOf,
@@ -1374,6 +1376,8 @@ function BeamInspector({ beam }: { beam: Beam }) {
         onOffset={(offset) => setBeamOffsets([{ id: beam.id, offset }])}
       />
 
+      <BeamSlopeEditor beam={beam} />
+
       {beam.path.length > 2 && <SegmentSectionsEditor beam={beam} />}
 
       <BeamOpeningsEditor beam={beam} length={length} />
@@ -1405,6 +1409,62 @@ function BeamInspector({ beam }: { beam: Beam }) {
 
       <DeleteButton onClick={() => deleteElement({ kind: 'beam', id: beam.id })} />
     </>
+  )
+}
+
+/**
+ * viga inclinada (issue #37): desnível de cada vértice em relação ao pavimento.
+ * Entre dois vértices a viga é uma reta no espaço.
+ */
+function BeamSlopeEditor({ beam }: { beam: Beam }) {
+  const updateBeam = useStore((s) => s.updateBeam)
+  const info = beamAxisInfo(beam)
+  const n = beam.path.length
+  const label = (i: number) => (i === 0 ? 'Início' : i === n - 1 ? 'Fim' : `Vértice ${i + 1}`)
+  const setDz = (i: number, cmValue: number) => {
+    const dz = beam.path.map((_, k) => beamVertexDz(beam, k))
+    dz[i] = cmValue / 100
+    updateBeam(beam.id, { dz })
+  }
+  return (
+    <div className="field" style={{ marginTop: 10 }} data-testid="beam-slope">
+      <label className="label">Desnível em relação ao pavimento (cm)</label>
+      <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 10px', alignItems: 'center' }}>
+        {beam.path.map((_, i) => (
+          <Fragment key={i}>
+            <span className="faint" style={{ fontSize: 12 }}>
+              {label(i)}
+            </span>
+            <NumberField
+              value={cm(beamVertexDz(beam, i))}
+              digits={1}
+              min={-3000}
+              max={3000}
+              onCommit={(v) => setDz(i, v)}
+            />
+          </Fragment>
+        ))}
+      </div>
+      {info.inclined && (
+        <>
+          <Row label="Comprimento real" value={`${fmt(info.length, 2)} m`} />
+          <Row label="Inclinação máxima" value={`${fmt(info.maxAngleDeg, 1)}°`} />
+          <button
+            className="btn"
+            style={{ marginTop: 4 }}
+            onClick={() => updateBeam(beam.id, { dz: undefined })}
+            title="Zera os desníveis: a viga volta ao plano do pavimento"
+          >
+            Voltar ao plano do pavimento
+          </button>
+        </>
+      )}
+      <div className="faint" style={{ fontSize: 11, lineHeight: 1.5, marginTop: 4 }}>
+        Positivo = acima do pavimento. Deixe tudo em zero para a viga plana. A viga inclinada entra na
+        análise com o comprimento real; se chegar num pilar entre dois pavimentos, o pilar é dividido
+        nesse ponto.
+      </div>
+    </div>
   )
 }
 

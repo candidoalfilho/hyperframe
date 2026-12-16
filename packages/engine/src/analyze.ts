@@ -46,6 +46,7 @@ import { ribbedGeometry } from './nbr/nbr6118/ribbedSlab'
 import type {
   AnalysisResults,
   BeamSpanDesign,
+  BeamSpanInclination,
   CaseId,
   CaseResult,
   DetailingResults,
@@ -61,7 +62,7 @@ import type {
   SlabDesignResultItem,
   SoilInteractionResults,
 } from './analysis/types'
-import { ALL_CASES, SEISMIC_CASE_IDS, WIND_CASE_IDS } from './analysis/types'
+import { ALL_CASES, SEISMIC_CASE_IDS, WIND_CASE_IDS, memberLevelIndex } from './analysis/types'
 
 const now = () =>
   typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()
@@ -194,18 +195,42 @@ export function analyze(project: Project): AnalysisResults {
 
   // ------------------------------------------------------- dimensionamento
   const beamDesign = designBeams(project, model, envelopeELU)
+  // vigas inclinadas (issue #37): a força normal não entra no dimensionamento
+  {
+    const axial = beamDesign.filter((b) => b.inclined && b.inclined.nu > 0.02)
+    if (axial.length > 0) {
+      const f1 = (v: number) => v.toFixed(1).replace('.', ',')
+      model.warnings.push(
+        `Vigas inclinadas dimensionadas à flexão simples — a força normal NÃO entra no cálculo da armadura. Verifique à flexão composta (§17.2.5): ${axial
+          .slice(0, 6)
+          .map((b) => {
+            const i = b.inclined!
+            const n = Math.abs(i.ndMin) > Math.abs(i.ndMax) ? i.ndMin : i.ndMax
+            return `${b.beamName} vão ${b.spanIndex + 1}: Nd = ${f1(Math.abs(n))} kN de ${n < 0 ? 'compressão' : 'tração'} (ν = ${i.nu.toFixed(2).replace('.', ',')})`
+          })
+          .join('; ')}${axial.length > 6 ? `; e mais ${axial.length - 6}` : ''}.`,
+      )
+    }
+  }
   const columnDesign = runColumnDesign(project, model, combos, casesElu)
   // momento desbalanceado laje→pilar (envoltória ELU) p/ punção com K·MSd
   // (§19.5.2): diferença entre os momentos do pilar abaixo (topo) e acima
   // (base) da ligação; envoltórias tratadas como independentes — conservador
   const jointMoments = new Map<string, { m1: number; m2: number }>()
   {
-    const byCol = new Map<string, { li: number; mi: number }[]>()
+    // por tramo: `mi` é a barra do TOPO do tramo e `mi0` a da BASE (são a mesma,
+    // salvo no tramo dividido por uma viga inclinada — issue #37)
+    const byCol = new Map<string, { li: number; mi: number; mi0: number }[]>()
     model.members.forEach((m, mi) => {
       if (m.ref.kind !== 'column') return
-      const li = Math.min(model.nodes[m.ni].levelIndex, model.nodes[m.nj].levelIndex)
       const list = byCol.get(m.ref.sourceId) ?? []
-      list.push({ li, mi })
+      if (m.ref.parts === undefined) {
+        const li = Math.min(model.nodes[m.ni].levelIndex, model.nodes[m.nj].levelIndex)
+        list.push({ li, mi, mi0: mi })
+      } else if (m.ref.part === 0) {
+        // as partes são criadas em sequência, de baixo para cima
+        list.push({ li: model.nodes[m.ni].levelIndex, mi: mi + m.ref.parts - 1, mi0: mi })
+      }
       byCol.set(m.ref.sourceId, list)
     })
     const unbal = (
@@ -224,8 +249,8 @@ export function analyze(project: Project): AnalysisResults {
       for (let i = 0; i < list.length; i++) {
         const below = list[i]
         const above = i + 1 < list.length ? list[i + 1] : undefined
-        const my = unbal(envelopeELU.My, below.mi, above?.mi)
-        const mz = unbal(envelopeELU.Mz, below.mi, above?.mi)
+        const my = unbal(envelopeELU.My, below.mi, above?.mi0)
+        const mz = unbal(envelopeELU.Mz, below.mi, above?.mi0)
         jointMoments.set(`${colId}|${below.li + 1}`, {
           m1: Math.max(my, mz),
           m2: Math.min(my, mz),
@@ -643,7 +668,7 @@ function levelLateralDisp(
   const masters = results.model.masters.find((m) => m.levelIndex === levelIndex)
   if (masters) return disp[masters.nodeId][dof]
   const nodes = results.model.nodes.filter(
-    (n) => n.levelIndex === levelIndex && n.kind === 'structural',
+    (n) => n.levelIndex === levelIndex && n.kind === 'structural' && !n.offLevel,
   )
   if (nodes.length === 0) return 0
   return nodes.reduce((s, n) => s + disp[n.id][dof], 0) / nodes.length
@@ -906,7 +931,7 @@ function designBeams(
   const seenLevelByBeam = new Map<string, number>()
   model.members.forEach((m, mi) => {
     if (m.ref.kind !== 'beam') return
-    const li = model.nodes[m.ni].levelIndex
+    const li = memberLevelIndex(model, m)
     const seen = seenLevelByBeam.get(m.ref.sourceId)
     if (seen === undefined) seenLevelByBeam.set(m.ref.sourceId, li)
     else if (seen !== li) return
@@ -1139,7 +1164,7 @@ function designBeams(
     const faces = spanSupports({
       project,
       plan: planOfBeam,
-      levelIndex: nodeS.levelIndex,
+      levelIndex: memberLevelIndex(model, first),
       beamId: beamIdT,
       start: { x: nodeS.x + (first.offI?.[0] ?? 0), y: nodeS.y + (first.offI?.[1] ?? 0) },
       end: { x: nodeE.x + (lastM.offJ?.[0] ?? 0), y: nodeE.y + (lastM.offJ?.[1] ?? 0) },
@@ -1188,6 +1213,46 @@ function designBeams(
     const warn = positive.xd > 0.35 || vd > 0.9 * shearR.vrd2 || torsionR.interaction > 0.9
     const [beamId] = key.split('|')
 
+    // VIGA INCLINADA (issue #37): o vão é dimensionado à flexão simples com os
+    // esforços nos eixos da barra; a força normal fica registrada para a
+    // verificação à flexão composta (§17.2.5), que ainda não é automática
+    let inclined: BeamSpanInclination | null = null
+    if (memberIds.some((mi) => model.members[mi].xLocal[2] !== 0)) {
+      const zEnd = (mi: number, end: 'i' | 'j') => {
+        const m = model.members[mi]
+        const n = model.nodes[end === 'i' ? m.ni : m.nj]
+        return n.z + ((end === 'i' ? m.offI : m.offJ)?.[2] ?? 0)
+      }
+      const zLevel = project.levels
+        .map((l) => l.elevation)
+        .sort((a, b) => a - b)[memberLevelIndex(model, first)]
+      const z0 = zEnd(memberIds[0], 'i')
+      const z1 = zEnd(memberIds[memberIds.length - 1], 'j')
+      const planLength = memberIds.reduce((s, mi) => {
+        const m = model.members[mi]
+        return s + m.length * Math.hypot(m.xLocal[0], m.xLocal[1])
+      }, 0)
+      let ndMin = Infinity
+      let ndMax = -Infinity
+      for (const mi of memberIds) {
+        const e = env.N[mi]
+        for (let k = 0; k < e.max.length; k++) {
+          ndMax = Math.max(ndMax, e.max[k])
+          ndMin = Math.min(ndMin, e.min[k])
+        }
+      }
+      inclined = {
+        planLength,
+        dzStart: z0 - zLevel,
+        dzEnd: z1 - zLevel,
+        angleDeg: (Math.atan2(z1 - z0, planLength) * 180) / Math.PI,
+        ndMin,
+        ndMax,
+        nu: Math.max(Math.abs(ndMin), Math.abs(ndMax)) / (bw * h * cp.fcd),
+        asTension: Math.max(ndMax, 0) / fydV,
+      }
+    }
+
     out.push({
       beamId,
       beamName: first.ref.sourceName,
@@ -1228,8 +1293,9 @@ function designBeams(
       },
       skin,
       steelKg,
-      status: fail ? 'falha' : warn ? 'atencao' : 'ok',
+      status: fail ? 'falha' : warn || (inclined !== null && inclined.nu > 0.1) ? 'atencao' : 'ok',
       supports: { start: faces.start, end: faces.end },
+      ...(inclined ? { inclined } : {}),
     })
   }
 

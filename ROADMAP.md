@@ -868,6 +868,47 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.81 — Issue #37: vigas inclinadas (fatia 1)
+
+> Continuação da #37 (pedido de @Eng-Carlos, vindo da #32): depois do pilar
+> inclinado da 0.2.76, a viga com as extremidades em cotas diferentes — rampa,
+> viga de escada, cobertura em duas águas, viga em desnível.
+
+- [x] **Modelagem**: cada vértice da viga tem um desnível em relação ao
+  pavimento (`Beam.dz`, positivo para cima), editado no inspetor da viga.
+  Entre dois vértices a viga é uma reta no espaço. Sem desnível, nada muda
+- [x] **Análise**: a barra entra no pórtico com o comprimento real e os eixos
+  locais do eixo inclinado. Peso próprio por metro de barra; cargas lançadas
+  em planta (paredes, lajes) por metro de projeção. As cargas verticais se
+  decompõem em flexão e força normal na barra
+- [x] **Nó fora do pavimento**: extremo em cota intermediária não participa do
+  diafragma rígido. O pilar que passa por ele é dividido nesse ponto; a
+  flambagem continua pelo tramo inteiro (a favor da segurança). Na cota de
+  outro pavimento, a viga liga os dois andares (rampa)
+- [x] **Ligações que não viram nó no pilar**: desnível menor que 20 cm fica no
+  nó do pavimento com braço rígido vertical; acima do topo ou abaixo da base
+  do pilar, e em pilar inclinado, braço rígido com aviso
+- [x] **Dimensionamento**: vão com o comprimento real e esforços nos eixos da
+  barra. O resultado traz o ângulo, o desnível e a envoltória da força normal
+  (Nd, ν e a armadura que equilibraria a maior tração)
+- [x] **Caminho das cargas** fecha com viga inclinada e pilar dividido
+- [x] **Consistência**: trecho vertical (erro), inclinação acima de 45°, viga
+  abaixo da fundação, vigas que se encontram em planta em cotas diferentes
+  (não ficam ligadas) e laje apoiada em viga em desnível
+- [x] **Desenhos**: planta de forma com "(inclinada)" e o desnível de cada
+  vértice; corte com a viga na cota e na inclinação reais; detalhe da viga
+  com a nota de elevação rebatida; memorial com a seção 6.1
+- [x] **3D e planta 2D**: sólido inclinado com a seção normal ao eixo; marcas
+  de desnível nos vértices; armaduras acompanham o eixo
+- [x] **Testes**: 50 novos (1411 no total), com balanço inclinado isostático
+  (valores exatos), viga biengastada, duas águas, rampa entre pavimentos e o
+  edifício de exemplo com a V1 inclinada nos 7 pavimentos
+- [ ] Fica de fora: **flexão composta da viga** (a força normal é informada e
+  avisada, mas não entra na armadura); laje inclinada (a laje apoiada em viga
+  em desnível é calculada plana); estribos normais ao eixo no 3D (ficam a
+  prumo); viga em desnível ligada a pilar inclinado por nó próprio; topo de
+  pilar em cota livre (pilarete)
+
 ## v0.2.80 — Issue #55 (item 5.3): alinhar pilares sem entortar a viga
 
 > Relato de @Eng-Carlos na #55: P4 e P6 nas pontas, P3 no meio
