@@ -1392,7 +1392,11 @@ function computeQuantities(
     const area = slabAreaOf.get(sd.slabId) ?? 0
     if (sd.design) {
       steelSlabs +=
-        (sd.design.dirA.asSpan + sd.design.dirB.asSpan) * area * 7850 * 1.4 * reps
+        (sd.design.dirA.asSpan +
+          sd.design.dirB.asSpan +
+          // balanço: a principal é a de cima, na laje inteira
+          (sd.design.cantilever ? Math.max(sd.design.dirA.asSupport, sd.design.dirB.asSupport) : 0)) *
+        area * 7850 * 1.4 * reps
     } else if (sd.latticeDesign) {
       // treliça + adicionais + tela (real); 1,15 cobre negativas e traspasses
       steelSlabs += sd.latticeDesign.steelKgPerM2 * area * 1.15 * reps

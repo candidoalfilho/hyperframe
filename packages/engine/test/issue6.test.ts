@@ -171,6 +171,12 @@ describe('treliçada — painel não retangular, travamento e detalhamento', () 
       { x: a.x + 2, y: c.y },
       d,
     ]
+    // vigas no canto reentrante: sem elas parte das vigotas terminaria no ar
+    const model = p.plans[0].beams[0]
+    p.plans[0].beams.push(
+      { ...model, id: 'reent-h', name: 'V90', path: [{ x: c.x, y: a.y + 2 }, { x: a.x + 2, y: a.y + 2 }] },
+      { ...model, id: 'reent-v', name: 'V91', path: [{ x: a.x + 2, y: a.y + 2 }, { x: a.x + 2, y: c.y }] },
+    )
     const { ribbed, thickness } = latticeRibbed(LAT, 0.04, 'x')
     slab.ribbed = ribbed
     slab.thickness = thickness

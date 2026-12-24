@@ -496,7 +496,11 @@ export function appendDetailedMemorial(
             return [
               k,
               fmt(r.span, 2),
-              FIXITY[r.fixedEnds],
+              r.support === 'balanco'
+                ? `em balanço${d.cantilever ? ` (γn = ${fmt(d.cantilever.gammaN, 2)})` : ''}`
+                : r.support === 'livre'
+                  ? 'sem apoio'
+                  : FIXITY[r.fixedEnds],
               fmt(r.w, 2),
               fmt(r.mSpanD, 2),
               `${cm2(Math.max(r.asSpan, r.asSpanMin))}${r.asSpan < r.asSpanMin ? ' (mín)' : ''}`,
@@ -511,7 +515,7 @@ export function appendDetailedMemorial(
           [
             [
               'Flecha (combinação quase-permanente)',
-              `${mm(d.deflection, 1)} mm ${d.deflectionOk ? '≤' : '>'} limite ${mm(d.deflectionLimit, 1)} mm (L/250) — ${d.deflectionOk ? 'OK' : 'EXCEDE'}`,
+              `${mm(d.deflection, 1)} mm ${d.deflectionOk ? '≤' : '>'} limite ${mm(d.deflectionLimit, 1)} mm (${d.cantilever ? '2·L/250, balanço' : 'L/250'}) — ${d.deflectionOk ? 'OK' : 'EXCEDE'}`,
             ],
           ],
           190,
@@ -533,7 +537,7 @@ export function appendDetailedMemorial(
             ? 'Laje treliçada: desenvolvimento completo na seção 9 (vigotas pré-fabricadas).'
             : s.ribbedDesign
               ? 'Laje nervurada: esforços e armaduras por nervura na seção 9.'
-              : 'Laje de contorno não retangular pelo método de Marcus: dimensionamento manual (use o método da grelha).',
+              : `Laje NÃO dimensionada. ${s.notes[s.notes.length - 1] ?? ''}`,
           7.8,
           'I',
           0.3,

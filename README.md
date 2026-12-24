@@ -5,7 +5,7 @@ macOS + Windows (Tauri) e navegador. Alternativa moderna e aberta aos softwares
 estruturais tradicionais do mercado — **100% open source**, com binários por
 sistema e código-fonte no site.
 
-![status](https://img.shields.io/badge/vers%C3%A3o-0.2.82-orange) ![tests](https://img.shields.io/badge/testes-1427%20passando-brightgreen)
+![status](https://img.shields.io/badge/vers%C3%A3o-0.2.83-orange) ![tests](https://img.shields.io/badge/testes-1451%20passando-brightgreen)
 
 ## O que já faz (v0.2.52)
 

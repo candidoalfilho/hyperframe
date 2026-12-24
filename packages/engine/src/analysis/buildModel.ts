@@ -25,6 +25,7 @@ import {
   simplifyPolygon,
   simplifyPolygonMap,
 } from '../geometry/slabEdges'
+import { restrainingSlabs } from '../geometry/slabSupport'
 import { computeWind } from '../nbr/nbr6123/wind'
 import { flankingSlabs, tSectionInertia } from './flange'
 import { columnHalfExtents } from '../model/columnSection'
@@ -1186,10 +1187,12 @@ export function buildAnalysisModel(project: Project): {
       let edgeShares: number[]
       if (oneWayAxis) {
         const considerContinuity = slab.ribbed!.lattice ? !!slab.ribbed!.lattice.continuous : true
-        const others = plan.slabs.filter((o) => o.id !== slab.id)
-        const fixed = poly.map(
-          (p, e) => considerContinuity && edgeContinuous(p, poly[(e + 1) % n], others),
-        )
+        // a vizinha em balanço a partir desta borda não engasta as nervuras
+        const restraining = restrainingSlabs(plan, slab)
+        const fixed = poly.map((p, e) => {
+          const q = poly[(e + 1) % n]
+          return considerContinuity && edgeContinuous(p, q, restraining(p, q))
+        })
         edgeShares = oneWayTributaryAreas(poly, oneWayAxis, (e) => fixed[e])
       } else {
         edgeShares = tributaryAreas(poly)

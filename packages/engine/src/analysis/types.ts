@@ -695,6 +695,8 @@ export interface SlabDesignResultItem {
   concentrated?: SlabConcentratedCheck
   /** aberturas (furos, vãos de escada) sobre a laje — ausente se não houver */
   openings?: SlabOpeningDetail[]
+  /** laje (maciça) que trabalha em balanço: borda de apoio e comprimento */
+  cantilever?: import('../geometry/slabSupport').SlabCantilever & { gammaN: number }
   status: 'ok' | 'atencao' | 'falha'
   notes: string[]
 }

@@ -193,7 +193,7 @@ export default function LatticeSlabsResults({ items }: { items: SlabDesignResult
                   </>
                 ) : (
                   <td colSpan={9} className="faint">
-                    sem vão definido no sentido das vigotas — confira o contorno
+                    {s.notes[s.notes.length - 1] ?? 'sem vão definido no sentido das vigotas — confira o contorno'}
                   </td>
                 )}
                 <td>
