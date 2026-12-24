@@ -24,7 +24,8 @@ import { coverFor } from '../nbr/nbr6118/materials'
 import { NEG_EDGE_EMBED, columnStirrupOffsets } from './detailing'
 import { beamAxisPath } from '../geometry/beamOutline'
 import { barLayers } from './rebarCheck'
-import { buildLatticeLayouts, trussZigzag, type LatticeLayout, type LatticeSegment } from './latticeLayout'
+import { solidSlabGroups } from './solidSlabRebar'
+import { buildLatticeLayouts, negativeLabel, trussZigzag, type LatticeLayout, type LatticeSegment } from './latticeLayout'
 
 export type RebarCategory =
   | 'viga-positiva'
@@ -39,8 +40,10 @@ export type RebarCategory =
   | 'laje-distribuicao'
   | 'laje-travamento'
   | 'laje-vigota'
+  | 'laje-macica-positiva'
+  | 'laje-macica-negativa'
 
-export type RebarGroupName = 'Vigas' | 'Pilares' | 'Lajes treliçadas'
+export type RebarGroupName = 'Vigas' | 'Pilares' | 'Lajes maciças' | 'Lajes treliçadas'
 
 /** categorias na ordem da legenda */
 export const REBAR_CATEGORIES: { id: RebarCategory; label: string; group: RebarGroupName }[] = [
@@ -50,6 +53,8 @@ export const REBAR_CATEGORIES: { id: RebarCategory; label: string; group: RebarG
   { id: 'viga-estribo', label: 'Estribos', group: 'Vigas' },
   { id: 'pilar-barra', label: 'Longitudinais', group: 'Pilares' },
   { id: 'pilar-estribo', label: 'Estribos', group: 'Pilares' },
+  { id: 'laje-macica-positiva', label: 'Positivas (malha inferior)', group: 'Lajes maciças' },
+  { id: 'laje-macica-negativa', label: 'Negativas e balanços (topo)', group: 'Lajes maciças' },
   { id: 'laje-trelica', label: 'Treliças (banzos e diagonais)', group: 'Lajes treliçadas' },
   { id: 'laje-positiva', label: 'Positivas adicionais', group: 'Lajes treliçadas' },
   { id: 'laje-negativa', label: 'Negativas (apoios)', group: 'Lajes treliçadas' },
@@ -584,14 +589,14 @@ export function buildRebar3D(
     }
   }
 
-  // ---- lajes treliçadas (issue #34): o detalhamento de montagem, por pavimento
+  // ---- lajes: maciças (issue #17) e treliçadas (issue #34), por pavimento
   project.levels.forEach((level, li) => {
     if (!level.planId || (wanted && !wanted.has(li))) return
     const plan = project.plans.find((pl) => pl.id === level.planId)
-    if (!plan || !plan.slabs.some((x) => x.ribbed?.lattice)) return
-    for (const layout of buildLatticeLayouts(plan, results.slabDesign, cover.slab, level.name)) {
-      out.push(...latticeGroups(layout, level.elevation - layout.section.h, li))
-    }
+    if (!plan || plan.slabs.length === 0) return
+    const layouts = buildLatticeLayouts(plan, results.slabDesign, cover.slab, level.name)
+    out.push(...solidSlabGroups(plan, results.slabDesign, layouts, cover.slab, level.elevation, li, level.name))
+    for (const layout of layouts) out.push(...latticeGroups(layout, level.elevation - layout.section.h, li))
   })
   return out
 }
@@ -716,9 +721,9 @@ export function latticeGroups(l: LatticeLayout, z0: number, levelIndex: number):
     const where = ng.end === 'inicio' ? 'inicial' : 'final'
     out.push({
       ...base,
-      id: id(`neg:${ng.end}`),
+      id: id(`neg:${ng.end}${ng.hook > 0 ? ':borda' : ''}`),
       category: 'laje-negativa',
-      pos: item('negativa', `apoio ${where}`)?.pos,
+      pos: item('negativa', negativeLabel(ng))?.pos,
       phi: ng.info.phi,
       n: ng.bars.length,
       unitLength: ng.info.length,

@@ -536,6 +536,7 @@ export {
   buildRebar3D,
   rebarPathLength,
   type RebarCategory,
+  type RebarGroupName,
   type RebarGroup3D,
 } from './design/rebar3d'
 export { estimatedBuiltArea, runFireCheck } from './design/fireRun'

@@ -10,8 +10,10 @@ import { REBAR_COLOR, phiLabel } from './rebarGeometry'
  */
 
 /** "Viga V3 · vão 2" / "Pilar P4 · tramo 1" */
-export function rebarElementLabel(g: Pick<RebarGroup3D, 'elementKind' | 'elementName' | 'spanIndex'>): string {
-  if (g.elementKind === 'slab') return `Laje treliçada ${g.elementName}`
+export function rebarElementLabel(
+  g: Pick<RebarGroup3D, 'elementKind' | 'elementName' | 'spanIndex'> & Partial<Pick<RebarGroup3D, 'category'>>,
+): string {
+  if (g.elementKind === 'slab') return `Laje ${g.category?.startsWith('laje-macica') ? 'maciça' : 'treliçada'} ${g.elementName}`
   return g.elementKind === 'beam'
     ? `Viga ${g.elementName} · vão ${g.spanIndex + 1}`
     : `Pilar ${g.elementName} · tramo ${g.spanIndex + 1}`

@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { REBAR_CATEGORIES, type LoadCombo } from '@hyperframe/engine'
+import { REBAR_CATEGORIES, type LoadCombo, type RebarGroupName } from '@hyperframe/engine'
 import { useStore, type Diagram3D } from '../store'
 import { IconChevronDown } from '../components/Icons'
 import { REBAR_COLOR } from './rebarGeometry'
@@ -76,11 +76,15 @@ export default function ControlPanel() {
         ? `Laje ${project.plans.flatMap((p) => p.slabs).find((x) => x.id === d3.rebarElement!.id)?.name ?? '?'}`
         : `Pilar ${project.columns.find((c) => c.id === d3.rebarElement!.id)?.name ?? '?'}`
     : null
-  // o grupo das lajes só aparece quando o projeto tem laje treliçada
+  // cada grupo de laje só aparece quando o projeto tem laje daquele tipo
   const hasLattice = project.plans.some((p) => p.slabs.some((x) => x.ribbed?.lattice))
-  const rebarGroups = hasLattice
-    ? (['Vigas', 'Pilares', 'Lajes treliçadas'] as const)
-    : (['Vigas', 'Pilares'] as const)
+  const hasSolid = project.plans.some((p) => p.slabs.some((x) => !x.ribbed))
+  const rebarGroups: RebarGroupName[] = [
+    'Vigas',
+    'Pilares',
+    ...(hasSolid ? (['Lajes maciças'] as const) : []),
+    ...(hasLattice ? (['Lajes treliçadas'] as const) : []),
+  ]
 
   const combos: LoadCombo[] = results?.combos ?? []
   const elu = combos.filter((c) => c.type === 'ELU')

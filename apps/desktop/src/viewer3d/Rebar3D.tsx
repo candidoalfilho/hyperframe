@@ -21,6 +21,8 @@ const LONGITUDINAL: RebarCategory[] = [
   'laje-positiva',
   'laje-negativa',
   'laje-travamento',
+  'laje-macica-positiva',
+  'laje-macica-negativa',
 ]
 /** tolerância do clique, em pixels */
 const PICK_PX = 6

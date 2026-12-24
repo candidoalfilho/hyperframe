@@ -126,7 +126,7 @@ export function LatticeSteelListView({ lists }: { lists: LatticePlanList[] }) {
                         <td>Negativa — apoio {n.end === 'inicio' ? 'inicial' : 'final'}</td>
                         <td>longitudinal</td>
                         <td colSpan={2} className="faint" style={WRAP}>
-                          está na {n.sharedWith}: a barra cavalga o apoio comum
+                          {n.bars.length > 0 ? 'no trecho comum, ' : ''}está na {n.sharedWith}: a barra cavalga o apoio comum
                         </td>
                         <td className="mono" style={{ textAlign: 'right' }}>
                           —

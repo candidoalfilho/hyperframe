@@ -345,7 +345,7 @@ describe('edifício de exemplo com treliçadas', () => {
     expect(Math.min(...zs)).toBeCloseTo(top - 0.16 + l1.z.bottomChord, 9)
     expect(Math.max(...zs)).toBeCloseTo(top - 0.16 + l1.z.topChord, 9)
     // negativa de borda: 3 pontos (a dobra desce 15 cm)
-    const neg = zOf(':neg:inicio')
+    const neg = zOf(':neg:inicio:borda')
     expect(neg.paths.length).toBe(l1.negatives[0].bars.length)
     expect(neg.paths[0].length).toBe(9)
     expect(neg.paths[0][5] - neg.paths[0][2]).toBeCloseTo(0.15, 9)
@@ -377,17 +377,15 @@ describe('edifício de exemplo com treliçadas', () => {
     expect(g.filter((x) => x.category === 'laje-travamento').map((x) => x.n)).toEqual([2, 1])
   })
 
-  it('edifício sem treliçada: nenhum grupo de laje no 3D', () => {
+  it('edifício sem treliçada: nenhum grupo de laje treliçada no 3D', () => {
     const p0 = createSampleProject()
-    expect(buildRebar3D(p0, analyze(p0)).some((g) => g.elementKind === 'slab')).toBe(false)
+    expect(buildRebar3D(p0, analyze(p0)).some((g) => g.elementKind === 'slab' && !g.category.startsWith('laje-macica'))).toBe(false)
   })
 
   it('peças do desenho isoladas: planta, cortes e lista', () => {
     const l1 = by('L1')
     expect(latticePlanPrims(l1).length).toBeGreaterThan(20)
-    // apoio entregue à regra geral (vizinha maciça mais armada): a negativa some da planta
-    const semIni = latticePlanPrims(l1, new Set(['inicio'] as const))
-    expect(semIni.filter((x) => x.kind === 'text' && x.text.includes('(dobra')).length).toBe(0)
+    expect(latticePlanPrims(l1).filter((x) => x.kind === 'text' && x.text.includes('(dobra')).length).toBe(1)
     const det = latticeDetailPrims(l1, { x: 0, y: 0 }, ['L1'])
     expect(det.prims.some((x) => x.kind === 'dim' && x.text === 'intereixo 42')).toBe(true)
     expect(det.prims.some((x) => x.kind === 'dim' && x.text === 'capa 4')).toBe(true)

@@ -22,6 +22,9 @@ export const REBAR_COLOR: Record<RebarCategory, string> = {
   'laje-distribuicao': '#a3e635',
   'laje-travamento': '#2dd4bf',
   'laje-vigota': '#94a3b8',
+  // maciças (issue #17)
+  'laje-macica-positiva': '#fdba74',
+  'laje-macica-negativa': '#38bdf8',
 }
 
 /** barra selecionada */

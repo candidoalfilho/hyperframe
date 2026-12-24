@@ -24,7 +24,8 @@ import {
   type LatticeDesignOutput,
   type LatticeNegativeEnd,
 } from '../nbr/nbr6118/latticeSlab'
-import { polygonArea } from '../geometry/geometry'
+import { pointInPolygon, polygonArea } from '../geometry/geometry'
+import { slabInfoOf, slabNegativeRuns, type SlabInfo } from './slabNegatives'
 
 export type LatticeRole = 'trelica' | 'positiva' | 'negativa' | 'distribuicao' | 'travamento'
 
@@ -73,6 +74,8 @@ export interface LatticeNegatives {
   bars: LatticeSegment[]
   /** dobra para baixo na ponta `a`, m (0 = reta, cavalgando o apoio) */
   hook: number
+  /** quanto as barras passam do eixo do apoio, m (0 = de borda; < alcance se a vizinha é curta) */
+  outer: number
   /** apoio comum a duas treliçadas: as barras estão na laje vizinha (nome dela) */
   sharedWith?: string
 }
@@ -202,13 +205,76 @@ function startAtMin(slab: Slab, ld: LatticeDesignOutput, rectangular: boolean, a
   return (axis === 'x' ? d.x : d.y) >= 0
 }
 
+const round5up = (v: number) => Math.ceil(v / 0.05 - 1e-9) * 0.05
+/** dobra da negativa na borda sem laje vizinha, m */
+const EDGE_HOOK = 0.15
+/** cobrimento da ponta da barra na borda livre da vizinha, m */
+const END_COVER = 0.03
+
+/** até onde a barra pode ir na laje vizinha (0 = não há laje), limitado a `reach` */
+function neighborReach(has: (p: Vec2) => boolean, at: (d: number) => Vec2, reach: number): number {
+  if (!has(at(0.05))) return 0
+  for (let k = 6; k / 100 < reach + END_COVER; k++) {
+    // última posição com laje, menos o cobrimento da ponta, em múltiplos de 5 cm
+    if (!has(at(k / 100))) return Math.max(Math.floor(((k - 1) / 100 - END_COVER) / 0.05 + 1e-9) * 0.05, 0)
+  }
+  return reach
+}
+
+/** função e apoio de um grupo de negativas: rótulo da lista, da planta e do 3D */
+export function negativeLabel(ng: LatticeNegatives): string {
+  const kind =
+    ng.info.kind === 'continuidade' ? 'de continuidade' : ng.info.kind === 'construtiva' ? 'construtiva' : 'de borda'
+  return `Negativa ${kind} — apoio ${ng.end === 'inicio' ? 'inicial' : 'final'}`
+}
+
+/** ponto da barra sobre o eixo do apoio */
+export function supportPoint(ng: LatticeNegatives, bar: LatticeSegment): Vec2 {
+  const L = Math.hypot(bar.b.x - bar.a.x, bar.b.y - bar.a.y) || 1
+  const k = ng.outer / L
+  return { x: bar.a.x + (bar.b.x - bar.a.x) * k, y: bar.a.y + (bar.b.y - bar.a.y) * k }
+}
+
+/** linha da lista de armaduras de um grupo de negativas (null = sem barras) */
+function negativeItem(ng: LatticeNegatives): Omit<LatticeItem, 'pos'> | null {
+  const info = ng.info
+  const n = ng.bars.length
+  if (!info.phi || !info.spacing || n === 0) return null
+  const where =
+    ng.hook > 0
+      ? `${cm(info.reach)} + dobra ${cm(ng.hook)}`
+      : ng.outer < info.reach - 1e-9
+        ? `${cm(info.reach)} no painel + ${cm(ng.outer)} na vizinha`
+        : `${cm(info.reach)} p/ cada lado do eixo`
+  return {
+    role: 'negativa',
+    label: negativeLabel(ng),
+    orientation: 'longitudinal',
+    where: 'capa, sobre o apoio, por cima da tela',
+    steel: info.phi <= 0.006 + 1e-9 ? 'CA-60' : 'CA-50',
+    phi: info.phi,
+    spacing: info.spacing,
+    n,
+    unitLength: info.length,
+    hook: ng.hook,
+    total: r3(n * info.length),
+    massKg: barArea(info.phi) * STEEL_DENSITY * n * info.length,
+    spec: `${n} φ${fmtPhi(info.phi)} c/ ${cm(info.spacing)} — C = ${cm(info.length)} (${where})`,
+  }
+}
+
 /**
  * Monta o detalhamento de um painel. `cover` = cobrimento nominal da laje (m).
  */
 export function buildLatticeLayout(
   slab: Slab,
   ld: LatticeDesignOutput,
-  opts: { rectangular: boolean; cover: number },
+  opts: {
+    rectangular: boolean
+    cover: number
+    /** há laje vizinha neste ponto? Decide barra a barra; sem ela vale o apoio inteiro */
+    neighborAt?: (p: Vec2) => boolean
+  },
 ): LatticeLayout | null {
   const lat = slab.ribbed?.lattice
   if (!lat || !slab.ribbed || slab.polygon.length < 3) return null
@@ -276,22 +342,57 @@ export function buildLatticeLayout(
     ['fim', ld.detail.negEnd],
   ]
   for (const [end, info] of ends) {
-    const atMin = (end === 'inicio') === minIsStart
-    const bars: LatticeSegment[] = []
-    const hook = info.kind === 'borda' ? Math.max(r3(info.length - info.reach), 0) : 0
+    const side = (end === 'inicio') === minIsStart ? 'min' : 'max'
+    const inward = side === 'min' ? 1 : -1
+    const straight: { edge: number; t: number; outer: number }[] = []
+    const hooked: { edge: number; t: number }[] = []
     if (info.phi && info.spacing && info.spacing > 0) {
       const n = Math.max(1, Math.ceil(W / info.spacing - 1e-9))
       for (const t of centered(tMin, tMax, info.spacing, n)) {
         const iv = scanIntervals(poly, axis, t)
         if (iv.length === 0) continue
-        const edge = atMin ? iv[0][0] : iv[iv.length - 1][1]
-        const inward = atMin ? 1 : -1
-        // sobre apoio com laje vizinha a barra cavalga o eixo (alcance p/ cada lado)
-        const outer = info.kind === 'borda' ? edge : edge - inward * info.reach
-        bars.push({ a: pt(axis, outer, t), b: pt(axis, edge + inward * info.reach, t) })
+        const edge = side === 'min' ? iv[0][0] : iv[iv.length - 1][1]
+        // a barra só cavalga o apoio onde há laje do outro lado (issue #17), e
+        // até onde ela vai
+        const outer = opts.neighborAt
+          ? neighborReach(opts.neighborAt, (d) => pt(axis, edge - inward * d, t), info.reach)
+          : info.kind === 'borda'
+            ? 0
+            : info.reach
+        if (outer > 0) straight.push({ edge, t, outer })
+        else hooked.push({ edge, t })
       }
     }
-    negatives.push({ end, side: atMin ? 'min' : 'max', info, bars, hook })
+    const inner = (b: { edge: number; t: number }) => pt(axis, b.edge + inward * info.reach, b.t)
+    if (straight.length > 0) {
+      // comprimento único por apoio: o maior alcance que cabe em todas
+      const outer = Math.min(...straight.map((b) => b.outer))
+      const full = outer >= info.reach - 1e-9
+      negatives.push({
+        end,
+        side,
+        info: {
+          ...info,
+          kind: info.kind === 'borda' ? 'construtiva' : info.kind,
+          length: full ? round5up(2 * info.reach) : r3(info.reach + outer),
+        },
+        bars: straight.map((b) => ({ a: pt(axis, b.edge - inward * outer, b.t), b: inner(b) })),
+        hook: 0,
+        outer,
+      })
+    }
+    if (hooked.length > 0 || straight.length === 0) {
+      const length = info.kind === 'borda' ? info.length : round5up(info.reach + EDGE_HOOK)
+      const kind = hooked.length > 0 ? 'borda' : info.kind
+      negatives.push({
+        end,
+        side,
+        info: hooked.length > 0 ? { ...info, kind, length } : info,
+        bars: hooked.map((b) => ({ a: pt(axis, b.edge, b.t), b: inner(b) })),
+        hook: kind === 'borda' ? Math.max(r3(length - info.reach), 0) : 0,
+        outer: 0,
+      })
+    }
   }
 
   // ---- tela da capa: fios nas duas direções, pela malha de catálogo
@@ -357,29 +458,8 @@ export function buildLatticeLayout(
     })
   }
   for (const ng of negatives) {
-    const info = ng.info
-    if (!info.phi || !info.spacing || ng.bars.length === 0) continue
-    const n = ng.bars.length
-    const kind =
-      info.kind === 'continuidade' ? 'de continuidade' : info.kind === 'construtiva' ? 'construtiva' : 'de borda'
-    push({
-      role: 'negativa',
-      label: `Negativa ${kind} — apoio ${ng.end === 'inicio' ? 'inicial' : 'final'}`,
-      orientation: 'longitudinal',
-      where: 'capa, sobre o apoio, por cima da tela',
-      steel: info.phi <= 0.006 + 1e-9 ? 'CA-60' : 'CA-50',
-      phi: info.phi,
-      spacing: info.spacing,
-      n,
-      unitLength: info.length,
-      hook: ng.hook,
-      total: r3(n * info.length),
-      massKg: barArea(info.phi) * STEEL_DENSITY * n * info.length,
-      spec:
-        ng.hook > 0
-          ? `${n} φ${fmtPhi(info.phi)} c/ ${cm(info.spacing)} — C = ${cm(info.length)} (${cm(info.reach)} + dobra ${cm(ng.hook)})`
-          : `${n} φ${fmtPhi(info.phi)} c/ ${cm(info.spacing)} — C = ${cm(info.length)} (${cm(info.reach)} p/ cada lado do eixo)`,
-    })
+    const it = negativeItem(ng)
+    if (it) push(it)
   }
   push({
     role: 'distribuicao',
@@ -476,32 +556,35 @@ export function buildLatticeLayout(
   }
 }
 
-/** renumera as posições e refaz os totais depois de tirar linhas */
-function relist(layout: LatticeLayout, keep: (it: LatticeItem) => boolean): void {
-  layout.items = layout.items.filter(keep).map((it, i) => ({ ...it, pos: i + 1 }))
+/** refaz as linhas das negativas, as posições e os totais depois de tirar barras */
+function relist(layout: LatticeLayout): void {
+  const items = layout.items.flatMap((it): Omit<LatticeItem, 'pos'>[] => {
+    if (it.role !== 'negativa') return [it]
+    const ng = layout.negatives.find((n) => negativeLabel(n) === it.label)
+    const row = ng && negativeItem(ng)
+    return row ? [row] : []
+  })
+  layout.items = items.map((it, i) => ({ ...it, pos: i + 1 }))
   layout.totalKg = layout.items.reduce((acc, it) => acc + it.massKg, 0)
   layout.kgPerM2 = layout.area > 1e-9 ? layout.totalKg / layout.area : 0
 }
 
-/** a borda do painel no apoio pedido: reta transversal ao eixo, com o intervalo ocupado */
-function endEdge(l: LatticeLayout, slab: Slab, end: 'inicio' | 'fim'): { c: number; lo: number; hi: number } | null {
-  const ng = l.negatives.find((n) => n.end === end)
-  if (!ng || ng.bars.length === 0) return null
-  const along = (p: Vec2) => (l.axis === 'x' ? p.x : p.y)
-  const across = (p: Vec2) => (l.axis === 'x' ? p.y : p.x)
-  // eixo do apoio = ponto médio da barra que cavalga (ou a ponta `a`, na de borda)
-  const b0 = ng.bars[0]
-  const c = ng.hook > 0 ? along(b0.a) : (along(b0.a) + along(b0.b)) / 2
-  const ts = slab.polygon.filter((p) => Math.abs(along(p) - c) < 0.03).map(across)
-  if (ts.length < 2) return null
-  return { c, lo: Math.min(...ts), hi: Math.max(...ts) }
+/** entrega à laje vizinha as barras do trecho que ela já arma */
+function cede(layout: LatticeLayout, ng: LatticeNegatives, covered: (bar: LatticeSegment) => boolean, to: string): void {
+  const left = ng.bars.filter((b) => !covered(b))
+  if (left.length === ng.bars.length) return
+  ng.bars = left
+  if (!ng.sharedWith?.split(' e ').includes(to)) ng.sharedWith = ng.sharedWith ? `${ng.sharedWith} e ${to}` : to
+  relist(layout)
 }
 
 /**
  * Detalhamento de todas as treliçadas de uma planta. No apoio comum a dois
  * painéis de vigotas no mesmo sentido a negativa é UMA só (cavalga o apoio):
  * fica com o painel de maior armadura e o outro aponta para ele — sem isso o
- * aço sobre o apoio entraria em dobro na lista e no 3D.
+ * aço sobre o apoio entraria em dobro na lista e no 3D. Vale barra a barra, só
+ * no trecho em que os dois painéis se encontram; e também com a vizinha maciça
+ * ou nervurada que peça negativa maior (regra geral, `slabNegatives.ts`).
  */
 export function buildLatticeLayouts(
   plan: FloorPlan,
@@ -515,36 +598,58 @@ export function buildLatticeLayouts(
       (d) => d.slabId === slab.id && d.latticeDesign && (levelName === undefined || d.levelName === levelName),
     )
     if (!item?.latticeDesign) continue
-    const layout = buildLatticeLayout(slab, item.latticeDesign, { rectangular: item.rectangular, cover })
+    const others = plan.slabs.filter((s) => s.id !== slab.id && s.polygon.length >= 3)
+    const layout = buildLatticeLayout(slab, item.latticeDesign, {
+      rectangular: item.rectangular,
+      cover,
+      neighborAt: (p) => others.some((s) => pointInPolygon(p, s.polygon)),
+    })
     if (layout) out.push({ layout, slab })
   }
   const asOf = (ng: LatticeNegatives) =>
     ng.info.phi && ng.info.spacing ? barArea(ng.info.phi) / ng.info.spacing : 0
   for (let i = 0; i < out.length; i++) {
     for (let j = i + 1; j < out.length; j++) {
-      const A = out[i]
-      const B = out[j]
-      if (A.layout.axis !== B.layout.axis) continue
-      for (const ea of ['inicio', 'fim'] as const) {
-        for (const eb of ['inicio', 'fim'] as const) {
-          const na = A.layout.negatives.find((n) => n.end === ea)!
-          const nb = B.layout.negatives.find((n) => n.end === eb)!
-          // só barras que cavalgam o apoio (as de borda são de cada painel)
-          if (na.hook > 0 || nb.hook > 0 || na.bars.length === 0 || nb.bars.length === 0) continue
-          const xa = endEdge(A.layout, A.slab, ea)
-          const xb = endEdge(B.layout, B.slab, eb)
-          if (!xa || !xb || Math.abs(xa.c - xb.c) > 0.03) continue
-          const overlap = Math.min(xa.hi, xb.hi) - Math.max(xa.lo, xb.lo)
+      const A = out[i].layout
+      const B = out[j].layout
+      if (A.axis !== B.axis) continue
+      const along = (p: Vec2) => (A.axis === 'x' ? p.x : p.y)
+      const across = (p: Vec2) => (A.axis === 'x' ? p.y : p.x)
+      // só as que cavalgam o apoio (as de borda são de cada painel)
+      for (const na of A.negatives) {
+        for (const nb of B.negatives) {
+          if (na.hook > 0 || nb.hook > 0 || na.side === nb.side) continue
           const aWins = asOf(na) >= asOf(nb)
-          const loser = aWins ? { o: B, n: nb, x: xb } : { o: A, n: na, x: xa }
-          const winner = aWins ? A : B
-          // o painel só cede a negativa se o vizinho cobre (quase) toda a sua largura
-          if (overlap < 0.9 * (loser.x.hi - loser.x.lo)) continue
-          loser.n.bars = []
-          loser.n.sharedWith = winner.layout.name
-          const label = `apoio ${loser.n.end === 'inicio' ? 'inicial' : 'final'}`
-          relist(loser.o.layout, (it) => !(it.role === 'negativa' && it.label.endsWith(label)))
+          const [win, winner, lose, loser] = aWins ? [na, A, nb, B] : [nb, B, na, A]
+          const gap = (win.info.spacing ?? 0) + 1e-6
+          const at = win.bars.map((b) => supportPoint(win, b))
+          cede(
+            loser,
+            lose,
+            (bar) => {
+              const p = supportPoint(lose, bar)
+              return at.some((q) => Math.abs(along(q) - along(p)) < 0.03 && Math.abs(across(q) - across(p)) <= gap)
+            },
+            winner.name,
+          )
         }
+      }
+    }
+  }
+  // vizinha de outro tipo com negativa maior: o trecho é dela
+  const infos: SlabInfo[] = plan.slabs.flatMap((slab) => {
+    const item =
+      slabDesign.find((d) => d.slabId === slab.id && d.levelName === levelName) ??
+      slabDesign.find((d) => d.slabId === slab.id)
+    return item ? [slabInfoOf(slab, item)] : []
+  })
+  const { ceded } = slabNegativeRuns(infos, new Map(out.map((o) => [o.layout.slabId, o.layout])))
+  for (const { layout } of out) {
+    const across = (p: Vec2) => (layout.axis === 'x' ? p.y : p.x)
+    for (const c of ceded.get(layout.slabId) ?? []) {
+      for (const ng of layout.negatives) {
+        if (ng.end !== c.end || ng.hook > 0) continue
+        cede(layout, ng, (b) => across(b.a) >= c.lo - 1e-6 && across(b.a) <= c.hi + 1e-6, c.to)
       }
     }
   }

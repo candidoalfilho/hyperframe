@@ -83,11 +83,20 @@ export function isRectangular(polygon: Vec2[]): boolean {
 }
 
 /**
+ * Parcela mínima da borda com laje vizinha para ENGASTAR nervuras e vigotas
+ * unidirecionais. Cada uma trabalha sozinha: a que chega num trecho sem laje do
+ * outro lado é apoiada, e a positiva dela não pode sair reduzida pela
+ * continuidade das demais (NBR 6118 §14.7.7: calculadas segundo a
+ * direção das nervuras; issue #17).
+ */
+export const ONE_WAY_FIXED_SHARE = 0.95
+
+/**
  * borda contínua = lajes vizinhas dividem ≥ 50% desta borda (colineares).
  * A sobreposição é SOMADA entre vizinhas e entre os trechos de cada uma (uma
  * borda pode fazer divisa com duas lajes, ou com uma laje de borda subdividida).
  */
-export function edgeContinuous(a: Vec2, b: Vec2, others: Slab[]): boolean {
+export function edgeContinuous(a: Vec2, b: Vec2, others: Slab[], minShare = 0.5): boolean {
   const len = dist(a, b)
   if (len < 1e-6) return false
   let total = 0
@@ -96,16 +105,17 @@ export function edgeContinuous(a: Vec2, b: Vec2, others: Slab[]): boolean {
     for (let i = 0; i < poly.length; i++) {
       const c = poly[i]
       const d = poly[(i + 1) % poly.length]
-      // colinearidade: extremos do outro segmento à distância ≤ tol da reta ab
-      const p1 = projectOnSegment(c, a, b)
-      const p2 = projectOnSegment(d, a, b)
-      if (p1.d > 0.02 || p2.d > 0.02) continue
-      const t1 = Math.min(p1.t, p2.t)
-      const t2 = Math.max(p1.t, p2.t)
+      // colinearidade: extremos do outro segmento à distância ≤ tol da RETA ab
+      // (a vizinha pode passar das pontas desta borda, issue #17)
+      const off = (q: Vec2) => Math.abs((q.x - a.x) * (b.y - a.y) - (q.y - a.y) * (b.x - a.x)) / len
+      if (off(c) > 0.02 || off(d) > 0.02) continue
+      const at = (q: Vec2) => ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / (len * len)
+      const t1 = Math.min(at(c), at(d))
+      const t2 = Math.max(at(c), at(d))
       total += Math.max(0, Math.min(1, t2) - Math.max(0, t1)) * len
     }
   }
-  return total >= 0.5 * len - 1e-9
+  return total >= minShare * len - 1e-9
 }
 
 /**
