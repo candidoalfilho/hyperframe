@@ -289,6 +289,8 @@ export function buildAnalysisModel(project: Project): {
       return best
     }
 
+    const slabCorners = plan.slabs.flatMap((sl) => simplifyPolygon(sl.polygon))
+
     const pieces: Piece[] = []
     for (const beam of plan.beams) {
       let spanIndex = 0
@@ -362,6 +364,22 @@ export function buildAnalysisModel(project: Project): {
           }
           refined.push(ts[ts.length - 1])
           ts = refined
+        }
+        // canto de laje no meio da viga (beiral mais curto que ela, issue #17):
+        // nó no canto, para a carga entrar só no trecho em que a laje apoia
+        for (const c of li > 0 ? slabCorners : []) {
+          const { t, d } = projectOnSegment(c, a, b)
+          if (d > TOL * 3 || ts.some((x) => Math.abs(x - t) * L < 0.05) || captureOf(c)) continue
+          const k = ts.findIndex((x) => x > t) - 1
+          if (k < 0) continue
+          // a mesa colaborante continua a do trecho original
+          const whole = parentLen.get(k) ?? (ts[k + 1] - ts[k]) * L
+          const shifted = [...parentLen].map(([i, l]) => [i > k ? i + 1 : i, l] as const)
+          parentLen.clear()
+          for (const [i, l] of shifted) parentLen.set(i, l)
+          parentLen.set(k, whole)
+          parentLen.set(k + 1, whole)
+          ts.splice(k + 1, 0, t)
         }
         for (let k = 0; k + 1 < ts.length; k++) {
           const t0 = ts[k]
@@ -1229,9 +1247,10 @@ export function buildAnalysisModel(project: Project): {
         } else slabT.columns.push({ columnId, nodeId, g, q })
       }
       /** carga linear da borda nas barras (kN/m no eixo geométrico) + anotação */
-      const applyEdgeLine = (ed: { onEdge: number[]; edgeIndex: number }, wG: number, wQ: number) => {
+      const applyEdgeLine = (ed: { onEdge: number[]; edgeIndex: number; partial: Map<number, number> }, wG: number, wQ: number) => {
         for (const mid of ed.onEdge) {
-          const k = loadScale(mid)
+          // barra que passa da borda: só o trecho sob a laje (força conservada)
+          const k = loadScale(mid) * (ed.partial.get(mid) ?? 1)
           memberLoads.G[mid].wy -= wG * k
           memberLoads.Q[mid].wy -= wQ * k
           noteEdge(ed.edgeIndex, mid, wG * k * members[mid].length, wQ * k * members[mid].length)
@@ -1241,6 +1260,8 @@ export function buildAnalysisModel(project: Project): {
       interface EdgeSupport {
         aTrib: number
         onEdge: number[]
+        /** barras que passam da borda: fração do comprimento sob a laje */
+        partial: Map<number, number>
         covered: number
         edgeLen: number
         edgeIndex: number
@@ -1256,6 +1277,7 @@ export function buildAnalysisModel(project: Project): {
         if (aTrib < 1e-9) continue
         // membros de viga sobre esta borda
         const onEdge: number[] = []
+        const partial = new Map<number, number>()
         let covered = 0
         /** trechos da borda com apoio, em parâmetro [0,1] — só p/ o aviso */
         const spans: [number, number][] = []
@@ -1275,6 +1297,22 @@ export function buildAnalysisModel(project: Project): {
               ts.push(projectOnSegment(nodes[m.ni], pa, pb).t, projectOnSegment(nodes[m.nj], pa, pb).t)
             }
             spans.push([Math.max(Math.min(...ts), 0), Math.min(Math.max(...ts), 1)])
+          } else {
+            // barra na mesma reta que passa da borda (canto da laje perto de um
+            // pilar, onde não cabe outro nó): apoia no trecho em comum
+            const ux = (pb.x - pa.x) / edgeLen
+            const uy = (pb.y - pa.y) / edgeLen
+            const off = (q: Vec2) => Math.abs((q.x - pa.x) * uy - (q.y - pa.y) * ux)
+            if (off(p1) > TOL * 3 || off(p2) > TOL * 3) continue
+            const at = (q: Vec2) => (q.x - pa.x) * ux + (q.y - pa.y) * uy
+            const lo = Math.max(0, Math.min(at(p1), at(p2)))
+            const hi = Math.min(edgeLen, Math.max(at(p1), at(p2)))
+            const lm = dist(p1, p2)
+            if (hi - lo < 0.1 || lm < TOL) continue
+            onEdge.push(m.id)
+            partial.set(m.id, (hi - lo) / lm)
+            covered += hi - lo
+            spans.push([lo / edgeLen, hi / edgeLen])
           }
         }
         if (onEdge.length === 0) {
@@ -1299,7 +1337,7 @@ export function buildAnalysisModel(project: Project): {
           supportedLen += (t1 - Math.max(t0, reach)) * edgeLen
           reach = t1
         }
-        supported.push({ aTrib, onEdge, covered, edgeLen, edgeIndex: e })
+        supported.push({ aTrib, onEdge, partial, covered, edgeLen, edgeIndex: e })
         slabT.edges[e].supported = true
         if (supportedLen < edgeLen - 10 * TOL) {
           warnings.push(
@@ -1416,6 +1454,14 @@ export function buildAnalysisModel(project: Project): {
       // ---------------- método da GRELHA: reações reais por borda + pilares
       if (useGrid && !oneWayAxis) {
         const interior = interiorColumns()
+        if (supported.length === 1 && interior.length === 0) {
+          // BALANÇO: um só apoio recebe a carga toda (estática) — a grelha apoiada
+          // numa única linha é um mecanismo e não daria reação nenhuma
+          const [ed] = supported
+          slabT.method = 'grelha'
+          applyEdgeLine(ed, (gArea * area) / ed.covered, (qArea * area) / ed.covered)
+          continue
+        }
         if (supportedEdgeIdx.length + interior.length > 0) {
           try {
             const key = slabGridCacheKey({
@@ -1460,6 +1506,14 @@ export function buildAnalysisModel(project: Project): {
             }
             slabT.lostG += Math.max(1 - fracApplied, 0) * totalG
             slabT.lostQ += Math.max(1 - fracApplied, 0) * totalQ
+            if (fracApplied < 0.98) {
+              warnings.push(
+                `Laje ${slab.name} (${level.name}): os apoios não equilibram a laje — ${(
+                  (1 - fracApplied) *
+                  (totalG + totalQ)
+                ).toFixed(1)} kN NÃO aplicados. Acrescente viga ou pilar.`,
+              )
+            }
             if (interior.length > 0) {
               warnings.push(
                 `Laje ${slab.name} (${level.name}): grelha com ${interior.length} pilar(es) interno(s) — laje lisa; punção verificada no dimensionamento.`,

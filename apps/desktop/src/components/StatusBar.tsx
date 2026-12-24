@@ -38,7 +38,7 @@ export default function StatusBar() {
     column: 'clique para inserir pilar (snap nos eixos e nas faces) · G gira 90°',
     measure: 'clique os pontos p/ medir · Enter/duplo-clique conclui · Esc limpa · F8 orto',
     beam: 'clique os pontos da viga · Enter/duplo-clique finaliza · Esc cancela',
-    slab: 'clique dentro de um contorno fechado de vigas',
+    slab: 'laje — dentro das vigas: 1 clique · retângulo: 2 cantos · contorno livre: vértices + Enter · Esc cancela · F8 orto',
     wall: 'clique na viga para aplicar carga de alvenaria',
     dim: 'cota — clique os pontos (snap prende ao modelo) · Enter/duplo-clique conclui a cadeia · clique a posição da linha · Esc cancela',
     slabload:

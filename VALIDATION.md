@@ -157,6 +157,13 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   para φ12,5. No edifício de exemplo, positiva de V1 no pilar de 25 cm: cabem 25 − 3 =
   22 cm, exigidos 10 cm ⇒ reta; negativa da mesma ponta na cobertura: ℓb,nec 26,5 cm >
   22 cm de reto, completada pela perna da dobra.
+- Laje por contorno livre (v0.2.84), valores à mão: casa de 5 × 4 m com beiral de
+  1 m em volta → miolo 20 m², beirais 7, 7, 4 e 4 m² (soma 42 = 7 × 6). Beiral de
+  5,50 m de borda sobre 4,50 m de viga: Md = 5,075·5,5/4,5 = 6,203 kN·m/m.
+  Equilíbrio nos dois métodos, em 7 pavimentos: a soma das reações das fundações
+  aumenta exatamente g·A e q·A do beiral (inteiro, passando do canto, mais curto
+  que a viga, no meio dela e a 8 cm do pilar) e o valor da carga pontual na ponta.
+  Na v0.2.83, a grelha dava aumento zero
 - Laje em balanço (v0.2.83), valores à mão: beiral de 1,00 m, h = 10 cm,
   p = 2,5 + 1,0 + 1,5 = 5 kN/m² → Md = γn·1,4·p·L²/2 = 1,45·1,4·2,5 =
   5,075 kN·m/m (exato no Marcus; a versão anterior dava 0,88). Com parapeito de

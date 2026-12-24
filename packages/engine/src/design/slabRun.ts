@@ -810,11 +810,14 @@ export function runSlabDesign(
         const support = scheme[dir]!
         const span = dir === 'a' ? spanA : spanB
         const fixedEnds = dir === 'a' ? fixedA : fixedB
-        if (support !== 'balanco' || samples.length === 0) return { span, fixedEnds, support }
+        if (support !== 'balanco') return { span, fixedEnds, support }
+        const isMain = !!scheme.cantilever && Math.abs(scheme.cantilever.length - span) < 1e-9
+        const loadFactor = isMain ? scheme.cantilever!.loadFactor : 1
+        if (samples.length === 0) return { span, fixedEnds, support, loadFactor }
         const edges = dir === 'a' ? [1, 3] : [0, 2]
         const e = edges.find((x) => scheme.supported.includes(x))!
         const conc = cantileverConcentrated(plan, { a: p[e], b: p[(e + 1) % 4], length: span }, samples, psi2)
-        return { span, fixedEnds, support, mConc: conc.m, dConc: conc.d }
+        return { span, fixedEnds, support, loadFactor, mConc: conc.m, dConc: conc.d }
       }
       const solidAt = (k: number) =>
         designSlab({
@@ -851,7 +854,8 @@ export function runSlabDesign(
           `${4 - scheme.supported.length} borda(s) sem viga: a direção apoiada nas duas pontas leva toda a carga (a favor da segurança).`,
         )
       }
-      if (scheme.sharedFreeEdge) {
+      // no beiral, a divisa lateral com o beiral vizinho não muda o cálculo
+      if (scheme.sharedFreeEdge && !cant) {
         edgeNotes.push(
           'Divisa com outra laje SEM viga: cada painel foi calculado como se terminasse ali. Una os painéis ou use o método da grelha, que considera a continuidade.',
         )

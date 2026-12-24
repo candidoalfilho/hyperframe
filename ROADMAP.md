@@ -868,6 +868,32 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.84 — Issue #17: laje por contorno livre, sem viga auxiliar
+
+> Pedido de @Eng-Carlos. **Correção de segurança (método da grelha)**: a carga
+> do beiral com uma só borda apoiada não chegava às vigas, aos pilares nem às
+> fundações, sem aviso. Projetos com beiral na grelha precisam ser reanalisados.
+
+- [x] **Ferramenta Laje com três modos**: dentro das vigas (1 clique), retângulo
+  (2 cantos) e contorno livre (vértices + Enter)
+- [x] **Divisão nas vigas**: o contorno que passa por cima delas vira miolo +
+  beirais, sem dobrar as lajes que já existem; borda desenhada na face da viga
+  vai para o eixo
+- [x] **Editar o contorno**: alças na planta (vértice; meio da borda cria um) e
+  coordenadas no painel, que mostra bordas apoiadas, livres e o balanço
+- [x] **Consistência**: aponta viga que cruza a laje por dentro (com "Dividir nas
+  vigas") e lajes sobrepostas
+- [x] **Carga do beiral nas vigas**: na grelha, a distribuída; nos dois métodos, a
+  concentrada (parapeito, equipamento) e a do beiral mais curto que a viga
+- [x] **Beiral que passa do canto da viga**: a carga do canto entra no momento do
+  trecho apoiado
+
+**Fora desta versão**
+- [ ] Armaduras das lajes maciças no 3D
+- [ ] Negativa da treliçada só onde há continuidade em toda a borda
+- [ ] Armadura inferior do balanço (item 20.6 citado na #17): falta o texto oficial
+- [ ] Armadura em leque no canto do beiral (hoje: nota no resultado)
+
 ## v0.2.83 — Issues #17 e #63: laje em balanço e canto repetido
 
 > Relatos de @Eng-Carlos (#17, beirais) e @iportugalengenharia-lang (#62/#63).
@@ -890,7 +916,7 @@
   retangular é reconhecida e dimensionada
 
 **Fora desta versão**
-- [ ] Desenhar a laje por contorno livre, sem viga auxiliar (#17)
+- [x] Desenhar a laje por contorno livre, sem viga auxiliar (#17) — v0.2.84
 - [ ] Laje que passa por cima da viga num painel só (hoje: beiral é outra laje)
 - [ ] Armadura inferior do balanço (item 20.6 citado na #17) e cálculo do
   beiral treliçado

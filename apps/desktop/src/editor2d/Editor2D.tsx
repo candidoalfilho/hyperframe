@@ -51,6 +51,8 @@ import { hitTest, marqueeHits, nearestBeam, wallLoadOnBeamAt, type HitContext } 
 import GridLayer from './layers/GridLayer'
 import UnderlayLayer from './layers/UnderlayLayer'
 import AxesLayer from './layers/AxesLayer'
+import SlabToolBar from './SlabToolBar'
+import { slabHandles, type SlabHandle } from './slabHandles'
 import SlabsLayer from './layers/SlabsLayer'
 import RegionsLayer from './layers/RegionsLayer'
 import BeamsLayer from './layers/BeamsLayer'
@@ -181,6 +183,7 @@ interface DragState {
     | 'beam'
     | 'loadRegion'
     | 'slabLoad'
+    | 'slabVertex'
     | 'dimension'
     | 'mwall'
     | 'rwall'
@@ -212,6 +215,8 @@ interface DragState {
   /** cota arrastada: a original e o afastamento proposto */
   dim?: Dimension
   dimOffset?: number
+  /** alça do contorno da laje arrastada */
+  handle?: SlabHandle
 }
 
 export default function Editor2D() {
@@ -432,6 +437,21 @@ export default function Editor2D() {
   }, [])
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
+  // ---- laje pelo contorno desenhado: false = contorno recusado (continua editável) ----
+  const createSlabContour = useCallback(
+    (c: Vec2[]): boolean => {
+      const r = useStore.getState().addSlabContour(c)
+      if (r.status === 'invalid') {
+        showToast('Contorno inválido: os lados se cruzam ou a área é nula')
+        return false
+      }
+      if (r.status === 'exists') showToast('Já existe laje em toda essa área')
+      else if (r.count > 1) showToast(`${r.count} lajes criadas: o contorno foi dividido nas vigas`)
+      return true
+    },
+    [showToast],
+  )
+
   // ---- Enter finaliza / Escape cancela a polilinha (viga/região) ----
   // (captura antes do handler global do App, que trocaria a ferramenta)
   const finishChain = useCallback(() => {
@@ -460,6 +480,14 @@ export default function Editor2D() {
         if (!st.addSlabAreaLoad(c)) showToast('Região sem área')
       }
       setChain([])
+    } else if (t === 'slab') {
+      // contorno livre: Enter/duplo-clique fecha
+      if (c.length > 0 && c.length < 3) {
+        showToast('O contorno precisa de pelo menos 3 pontos')
+        return
+      }
+      if (c.length >= 3 && !createSlabContour(c)) return
+      setChain([])
     } else if (t === 'dim') {
       // pontos concluídos: falta posicionar a linha de cota
       if (c.length >= 2) setDimPlacing(true)
@@ -472,7 +500,7 @@ export default function Editor2D() {
       useStore.getState().addLoadRegion(c)
       setChain([])
     }
-  }, [showToast])
+  }, [showToast, createSlabContour])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -484,6 +512,7 @@ export default function Editor2D() {
         t !== 'rwall' &&
         t !== 'measure' &&
         t !== 'slabload' &&
+        t !== 'slab' &&
         t !== 'dim'
       )
         return
@@ -547,7 +576,7 @@ export default function Editor2D() {
     setXfGhosts([])
     setXfLive(null)
     setXf({ stage: isXfTool(tool) && xfRefs(st).length > 0 ? 'base' : 'pick', base: null })
-  }, [tool, planId])
+  }, [tool, planId, defaults.slabMode])
 
   // ---- helpers de evento ----
   // em px CSS do SVG — eventPoint compensa o zoom da UI (⌘+/modo apresentação)
@@ -585,6 +614,7 @@ export default function Editor2D() {
       tool === 'rwall' ||
       tool === 'measure' ||
       tool === 'slabload' ||
+      tool === 'slab' ||
       tool === 'dim'
     ) {
       const c = chainRef.current
@@ -693,6 +723,12 @@ export default function Editor2D() {
     k: vp.k,
   })
 
+  // alças do contorno da laje selecionada
+  const handles: SlabHandle[] =
+    tool === 'select' && selection?.kind === 'slab' && display.showSlabs && selectedRefs({ selection, multi }).length === 1
+      ? slabHandles(plan?.slabs.find((x) => x.id === selection.id) ?? null, hitCtx(), vp.k)
+      : []
+
   // ---- ponteiro ----
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     const s = toScreenPt(e)
@@ -732,6 +768,22 @@ export default function Editor2D() {
           const ghosts = ghostsFor(group)
           if (ghosts[0]) ghosts[0] = { ...ghosts[0], label: `mover ${group.length} elementos` }
           startDrag({ kind: 'group', id: hit.id, name: '', refs: group, ghosts, clickSelect: hit })
+          break
+        }
+        // alça do contorno da laje selecionada (só onde não há pilar nem viga embaixo)
+        const handle = handles.find((h) => Math.hypot(h.pos.x - raw.x, h.pos.y - raw.y) * vp.k <= 8)
+        if (handle && selection) {
+          startDrag({
+            kind: 'slabVertex',
+            id: selection.id,
+            name: '',
+            handle,
+            clickSelect: hit ?? undefined,
+            snap: buildSnapData(grid, columns, plan?.beams ?? [], {
+              ...snapExtras,
+              polygons: (plan?.slabs ?? []).filter((x) => x.id !== selection.id).map((x) => x.polygon),
+            }),
+          })
           break
         }
         // clicar de novo na viga já selecionada alterna p/ a carga de parede dela
@@ -937,6 +989,25 @@ export default function Editor2D() {
       }
       case 'slab': {
         if (!plan) break
+        const mode = st.defaults.slabMode ?? 'beams'
+        if (mode !== 'beams') {
+          const pt = effectiveCursor(raw, e.altKey).point
+          const c0 = chainRef.current[0]
+          if (mode === 'poly') {
+            // clicar de novo no 1º vértice também fecha
+            if (chainRef.current.length >= 3 && dist(c0, pt) < 1e-3) finishChain()
+            else
+              setChain((c) => {
+                const last = c[c.length - 1]
+                return last && dist(last, pt) < 1e-6 ? c : [...c, pt]
+              })
+          } else if (!c0) setChain([pt])
+          else if (Math.abs(pt.x - c0.x) > 0.05 && Math.abs(pt.y - c0.y) > 0.05) {
+            createSlabContour(rectOf(c0, pt))
+            setChain([])
+          }
+          break
+        }
         const r = st.addSlabAt(raw)
         if (r === 'no-face') showToast('Contorno de vigas não encontrado')
         else if (r === 'exists') showToast('Já existe laje aqui')
@@ -978,6 +1049,26 @@ export default function Editor2D() {
         drag.dimOffset = r05(drag.dim.offset + moved)
         setDimDrag({ ...drag.dim, offset: drag.dimOffset })
         st.setCursorWorld(raw)
+        return
+      }
+      if (drag.kind === 'slabVertex' && drag.handle && drag.snap) {
+        const h = drag.handle
+        const snap = snapAt(raw, drag.snap)
+        let pt = snap?.point ?? roundPoint05(raw)
+        // sem referência, o vértice anda alinhado aos vizinhos (Alt solta)
+        if (!snap && !e.altKey) {
+          const n = h.polygon.length
+          for (const v of [h.polygon[(h.index - 1 + n) % n], h.polygon[(h.index + 1) % n]]) {
+            if (Math.abs(pt.x - v.x) * vp.k < 8) pt = { x: v.x, y: pt.y }
+            if (Math.abs(pt.y - v.y) * vp.k < 8) pt = { x: pt.x, y: v.y }
+          }
+        }
+        drag.proposal = pt
+        setCursorSnap(snap)
+        setDragGhosts([
+          { kind: 'slab', pts: h.polygon.map((p, i) => (i === h.index ? pt : p)), mode: 'add', label: '' },
+        ])
+        st.setCursorWorld(pt)
         return
       }
       // no grupo o Shift não inverte o ORTO (Shift ali é "somar à seleção")
@@ -1063,7 +1154,8 @@ export default function Editor2D() {
       const b = plan ? nearestBeam(raw, plan.beams, 0.3) : null
       setHoverIfChanged(b ? { kind: 'beam', id: b.id } : null)
       st.setCursorWorld(raw)
-    } else if (tool === 'slab') {
+    } else if (tool === 'slab' && (defaults.slabMode ?? 'beams') === 'beams') {
+      setCursorSnap(null)
       st.setCursorWorld(raw)
     } else {
       const eff = effectiveCursor(raw, e.altKey)
@@ -1092,6 +1184,16 @@ export default function Editor2D() {
       if (drag.kind === 'dimension') {
         if (drag.moved && drag.dimOffset !== undefined && drag.dim && drag.dimOffset !== drag.dim.offset)
           st.updateDimension(drag.id, { offset: drag.dimOffset })
+        return
+      }
+      if (drag.kind === 'slabVertex' && drag.handle) {
+        setCursorSnap(null)
+        const h = drag.handle
+        if (drag.moved && drag.proposal) {
+          const pt = drag.proposal
+          if (!st.setSlabPolygon(drag.id, h.polygon.map((p, i) => (i === h.index ? pt : p))))
+            showToast('Contorno inválido: os lados se cruzam ou a área é nula')
+        } else if (!drag.moved && drag.clickSelect) st.select(drag.clickSelect)
         return
       }
       if (drag.kind === 'marquee') {
@@ -1163,6 +1265,7 @@ export default function Editor2D() {
       tool === 'mwall' ||
       tool === 'rwall' ||
       tool === 'measure' ||
+      tool === 'slab' ||
       tool === 'dim'
     )
       finishChain()
@@ -1517,6 +1620,7 @@ export default function Editor2D() {
             columnRotation={defaults.columnRotation}
             columnAnchor={defaults.columnAnchor ?? 'c'}
             slabLoadKind={defaults.slabLoadKind ?? 'point'}
+            slabMode={defaults.slabMode ?? 'beams'}
           />
           {aiGhost && <GhostLayer ghost={aiGhost} k={vp.k} />}
           {dragGhosts.map((g, i) => (
@@ -1553,6 +1657,24 @@ export default function Editor2D() {
             k={vp.k}
             marquee={marquee}
           />
+          {dragGhosts.length === 0 && handles.length > 0 && (
+            <g data-testid="slab-handles" fill="var(--bg-0, #0f1218)" stroke="var(--sel)" strokeWidth={1.6}>
+              {handles.map((h, i) =>
+                h.insert ? (
+                  <circle key={i} cx={h.pos.x * vp.k} cy={-h.pos.y * vp.k} r={3.5} style={{ cursor: 'copy' }} />
+                ) : (
+                  <rect
+                    key={i}
+                    x={h.pos.x * vp.k - 4.5}
+                    y={-h.pos.y * vp.k - 4.5}
+                    width={9}
+                    height={9}
+                    style={{ cursor: 'move' }}
+                  />
+                ),
+              )}
+            </g>
+          )}
           <TempDimsLayer dims={tempDims} k={vp.k} editingId={tdEdit?.id ?? null} onPick={openTempDim} />
           {insertDims.length > 0 && <TempDimsLayer dims={insertDims} k={vp.k} editingId={null} readOnly />}
           {tool === 'measure' && (
@@ -1609,6 +1731,8 @@ export default function Editor2D() {
           {label}
         </button>
       ))}
+
+      {tool === 'slab' && plan && <SlabToolBar />}
 
       {isXfTool(tool) && (
         <TransformBar

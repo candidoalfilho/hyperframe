@@ -384,6 +384,7 @@ export {
   simplifyPolygon,
   simplifyPolygonMap,
 } from './geometry/slabEdges'
+export { beamsCrossingSlab, contourToBeamAxes, isValidContour, slabsOverlap, splitContour } from './geometry/slabContour'
 export {
   slabScheme,
   supportedSlabEdges,

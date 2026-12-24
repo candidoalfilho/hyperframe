@@ -26,7 +26,7 @@ const tools: { id: Tool; title: string; icon: (p: { size?: number }) => JSX.Elem
   },
   { id: 'column', title: 'Pilar (P) — clique na posição · G gira 90°', icon: IconColumn },
   { id: 'beam', title: 'Viga (B) — clique nos pontos, Enter/duplo-clique finaliza', icon: IconBeam },
-  { id: 'slab', title: 'Laje (L) — clique dentro de um contorno fechado de vigas', icon: IconSlab },
+  { id: 'slab', title: 'Laje (L) — clique dentro das vigas, ou desenhe o contorno (beiral, balanço, laje lisa)', icon: IconSlab },
   { id: 'wall', title: 'Carga de parede (W) — clique na viga', icon: IconWall },
   {
     id: 'slabload',

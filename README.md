@@ -5,14 +5,14 @@ macOS + Windows (Tauri) e navegador. Alternativa moderna e aberta aos softwares
 estruturais tradicionais do mercado — **100% open source**, com binários por
 sistema e código-fonte no site.
 
-![status](https://img.shields.io/badge/vers%C3%A3o-0.2.83-orange) ![tests](https://img.shields.io/badge/testes-1451%20passando-brightgreen)
+![status](https://img.shields.io/badge/vers%C3%A3o-0.2.84-orange) ![tests](https://img.shields.io/badge/testes-1470%20passando-brightgreen)
 
 ## O que já faz (v0.2.52)
 
 - **Modelagem 2D em planta** (estilo planta de forma): eixos com bulbos, pilares
   (**retangulares, circulares e em L**, rotação 0/90/180/270°, **nascendo/morrendo em
   qualquer nível — transferência em viga**), vigas em polilinha com snap/orto (**seção
-  variável por trecho** e **furos na alma**), lajes com detecção automática de contorno
+  variável por trecho** e **furos na alma**), lajes com detecção automática de contorno **ou desenhadas por contorno livre** (beirais e balanços, sem viga auxiliar),
   fechado, cargas de alvenaria (**inteiras ou por trecho**), **regiões de
   escada/reservatório**, **furos/aberturas de laje** (shaft, elevador — escadas abrem furo
   automático, com X de vazio na planta), **GEOMETRIA CURVA** (curvar trecho de viga ou borda de laje por flecha — balcões e sacadas curvas viram polilinha em arco e TODO o pipeline funciona: pórtico com torção, grelha, quinhões, 3D, pranchas), **underlay de DXF de arquitetura**, **múltiplas
