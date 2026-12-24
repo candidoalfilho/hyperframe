@@ -157,6 +157,12 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   para φ12,5. No edifício de exemplo, positiva de V1 no pilar de 25 cm: cabem 25 − 3 =
   22 cm, exigidos 10 cm ⇒ reta; negativa da mesma ponta na cobertura: ℓb,nec 26,5 cm >
   22 cm de reto, completada pela perna da dobra.
+- Negativa da treliçada e lajes maciças no 3D (v0.2.85): painel de 4,00 × 4,50 m
+  com vizinha em 2,70 m (60%) da borda → biapoiado, M = q·ℓ²/8, igual ao painel
+  isolado; a regra anterior usava 9·q·ℓ²/128, 44% menor. Com a vizinha em toda a
+  borda, inteira ou em dois painéis, volta a engastar. Nenhuma negativa passa da
+  viga no trecho sem laje. Maciças: barras dentro do concreto, fora dos vazios e
+  com passo nunca maior que o especificado, no Marcus e na grelha
 - Laje por contorno livre (v0.2.84), valores à mão: casa de 5 × 4 m com beiral de
   1 m em volta → miolo 20 m², beirais 7, 7, 4 e 4 m² (soma 42 = 7 × 6). Beiral de
   5,50 m de borda sobre 4,50 m de viga: Md = 5,075·5,5/4,5 = 6,203 kN·m/m.

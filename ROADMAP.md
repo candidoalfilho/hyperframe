@@ -868,6 +868,32 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.85 — Issue #17: armaduras das maciças no 3D e negativa só onde há laje
+
+> Pedido de @Eng-Carlos. **Correção de segurança (treliçada contínua e nervurada
+> em uma direção)**: com laje vizinha em metade da borda, o painel inteiro era
+> calculado como engastado, e as vigotas do trecho sem vizinha saíam com armadura
+> positiva a menos. Painéis assim precisam ser reanalisados.
+
+- [x] **Lajes maciças no 3D**: malha inferior nas duas direções (interrompida nos
+  vazios), negativas sobre os apoios contínuos e principal do balanço, com clique
+  para ver bitola, passo e comprimento
+- [x] **Negativa da treliçada barra a barra**: reta onde há laje do outro lado do
+  apoio, dobrada na viga onde não há; na vizinha curta, para antes da borda livre
+- [x] **Cessão por trecho**: a negativa que a vizinha já arma sai só do trecho
+  comum, na planta, no 3D e na lista de aço (antes a lista contava em dobro com
+  vizinha maciça mais armada)
+- [x] **Engaste de vigotas e nervuras em uma direção** só com laje vizinha em pelo
+  menos 95% da borda
+- [x] Beiral mais curto que a laje vizinha não é mais tratado como sem laje do
+  outro lado (aviso de torção indevido na v0.2.84)
+
+**Fora desta versão**
+- [ ] Reforço das aberturas no 3D
+- [ ] Beiral em laje treliçada
+- [ ] Armadura inferior do balanço (item 20.6 citado na #17): falta o texto oficial
+- [ ] Armadura em leque no canto do beiral (hoje: nota no resultado)
+
 ## v0.2.84 — Issue #17: laje por contorno livre, sem viga auxiliar
 
 > Pedido de @Eng-Carlos. **Correção de segurança (método da grelha)**: a carga
@@ -889,8 +915,8 @@
   trecho apoiado
 
 **Fora desta versão**
-- [ ] Armaduras das lajes maciças no 3D
-- [ ] Negativa da treliçada só onde há continuidade em toda a borda
+- [x] Armaduras das lajes maciças no 3D — v0.2.85
+- [x] Negativa da treliçada só onde há laje do outro lado — v0.2.85
 - [ ] Armadura inferior do balanço (item 20.6 citado na #17): falta o texto oficial
 - [ ] Armadura em leque no canto do beiral (hoje: nota no resultado)
 

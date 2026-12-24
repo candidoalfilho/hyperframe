@@ -620,7 +620,7 @@ export function buildLatticeLayouts(
         for (const nb of B.negatives) {
           if (na.hook > 0 || nb.hook > 0 || na.side === nb.side) continue
           const aWins = asOf(na) >= asOf(nb)
-          const [win, winner, lose, loser] = aWins ? [na, A, nb, B] : [nb, B, na, A]
+          const [win, winner, lose, loser] = aWins ? [na, out[i], nb, B] : [nb, out[j], na, A]
           const gap = (win.info.spacing ?? 0) + 1e-6
           const at = win.bars.map((b) => supportPoint(win, b))
           cede(
@@ -628,9 +628,14 @@ export function buildLatticeLayouts(
             lose,
             (bar) => {
               const p = supportPoint(lose, bar)
+              // do outro lado do apoio tem de estar a própria laje que assume a
+              // barra, e não a que só encosta em diagonal
+              const L = Math.hypot(bar.b.x - bar.a.x, bar.b.y - bar.a.y) || 1
+              const over = { x: p.x + ((bar.a.x - bar.b.x) / L) * 0.05, y: p.y + ((bar.a.y - bar.b.y) / L) * 0.05 }
+              if (!pointInPolygon(over, winner.slab.polygon)) return false
               return at.some((q) => Math.abs(along(q) - along(p)) < 0.03 && Math.abs(across(q) - across(p)) <= gap)
             },
-            winner.name,
+            winner.layout.name,
           )
         }
       }

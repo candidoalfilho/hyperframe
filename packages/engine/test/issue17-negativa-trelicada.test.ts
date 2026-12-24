@@ -110,3 +110,16 @@ describe('vizinha maciça que pede negativa maior', () => {
     expect(fim.map((x) => x.n)).toEqual([borda!.bars.length])
   })
 })
+
+describe('quatro treliçadas em volta de um pilar', () => {
+  it('cada painel cede a barra só à laje do outro lado do apoio, não à da diagonal', () => {
+    const p = structuredClone(createSampleProject())
+    p.plans[0].slabs = [
+      lat('A', rect(0, 0, 4, 4.5)), lat('B', rect(4, 0, 8.5, 4.5), false),
+      lat('C', rect(0, 4.5, 4, 9)), lat('D', rect(4, 4.5, 8.5, 9), false),
+    ]
+    const layouts = buildLatticeLayouts(p.plans[0], analyze(p).slabDesign, 0.025)
+    const de = (id: string) => layouts.find((l) => l.slabId === id)!.negatives.flatMap((n) => n.sharedWith ?? [])
+    expect([de('A'), de('B'), de('C'), de('D')]).toEqual([[], ['A'], [], ['C']])
+  })
+})
