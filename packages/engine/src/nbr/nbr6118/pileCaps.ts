@@ -26,6 +26,8 @@ import { designBeamFlexure } from './beamDesign'
 import { pileLayout, pileGridDims } from '../../geotech/soil'
 
 export interface PileCapInput {
+  /** bitolas permitidas pelo projeto, m (issue #63) */
+  barPhis?: readonly number[]
   /** carga vertical de serviço do pilar (G+Q), kN */
   nServ: number
   /** dimensões do pilar, m */
@@ -74,9 +76,9 @@ const D_PRIME = 0.06 // eixo da armadura à face inferior (5 cm + φ/2)
 
 const REBARS = [0.01, 0.0125, 0.016, 0.02, 0.025]
 
-function pickTieBars(as: number): string {
+function pickTieBars(as: number, phis: readonly number[] = REBARS): string {
   if (as < 1e-9) return 'malha mínima'
-  for (const phi of REBARS) {
+  for (const phi of phis) {
     const aPhi = (Math.PI * phi * phi) / 4
     const n = Math.max(2, Math.ceil(as / aPhi))
     if (n <= 8) {
@@ -84,9 +86,9 @@ function pickTieBars(as: number): string {
       return `${n} φ ${mm % 1 === 0 ? mm.toFixed(0) : mm}`
     }
   }
-  const phi = REBARS[REBARS.length - 1]
+  const phi = phis[phis.length - 1]
   const n = Math.ceil(as / ((Math.PI * phi * phi) / 4))
-  return `${n} φ 25`
+  return `${n} φ ${Math.round(phi * 10000) / 10}`
 }
 
 const round5up = (v: number) => Math.ceil(v / 0.05 - 1e-9) * 0.05
@@ -194,7 +196,7 @@ export function designPileCap(inp: PileCapInput): PileCapResult {
     planA,
     planB,
     asMain,
-    mainSpec: n <= 1 ? 'malha mínima' : pickTieBars(asMain),
+    mainSpec: n <= 1 ? 'malha mínima' : pickTieBars(asMain, inp.barPhis),
     sigmaPil,
     sigmaEst,
     sigmaLim,
@@ -295,7 +297,7 @@ function designPileCapCEB(inp: PileCapInput, n: number, notes: string[]): PileCa
     planA,
     planB,
     asMain,
-    mainSpec: pickTieBars(asMain),
+    mainSpec: pickTieBars(asMain, inp.barPhis),
     sigmaPil,
     sigmaEst,
     sigmaLim,

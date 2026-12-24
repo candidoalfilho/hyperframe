@@ -17,6 +17,8 @@ import { designBeamFlexure, pickBars } from './beamDesign'
  */
 
 export interface CombinedFootingInput {
+  /** bitolas permitidas pelo projeto, m (issue #63) */
+  barPhis?: readonly number[]
   /** cargas de serviço dos dois pilares (G+Q), kN */
   n1Serv: number
   n2Serv: number
@@ -119,8 +121,10 @@ export function designCombinedFooting(inp: CombinedFootingInput): CombinedFootin
 
   const asTop = Math.max(fTop.as, fTop.asMin)
   const asBottom = Math.max(fBot.as, fBot.asMin)
-  const top = pickBars(asTop, b, 0.04)
-  const bot = pickBars(asBottom, b, 0.04)
+  const top = pickBars(asTop, b, 0.04, { phis: inp.barPhis })
+  const bot = pickBars(asBottom, b, 0.04, { phis: inp.barPhis })
+
+  const barsFit = top.fits && bot.fits
 
   // ---- transversal: balanço (B − bp)/2 sob σ, faixa de 1 m ----
   const cT = (b - Math.max(inp.bp1, inp.bp2)) / 2
@@ -135,6 +139,10 @@ export function designCombinedFooting(inp: CombinedFootingInput): CombinedFootin
   if (sigma > inp.sigmaAdm + 1e-9) {
     status = 'falha'
     notes.push(`σ = ${sigma.toFixed(0)} kPa > σadm = ${inp.sigmaAdm.toFixed(0)} kPa.`)
+  }
+  if (!barsFit) {
+    if (status === 'ok') status = 'atencao'
+    notes.push('As barras longitudinais não cabem em 2 camadas com as bitolas permitidas — amplie a faixa ou a largura.')
   }
   if (!fTop.ok || !fBot.ok) {
     status = 'falha'

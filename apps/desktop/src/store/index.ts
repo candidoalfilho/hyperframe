@@ -451,6 +451,8 @@ export interface HFState {
     patch: Partial<Pick<Column, 'section' | 'rotationDeg'>>,
     anchor: ColumnAnchor,
   ) => void
+  /** ponto fixo do pilar ao mudar a seção (issue #63): não muda a estrutura, os resultados ficam */
+  setColumnFixedPoint: (id: string, anchor: ColumnAnchor) => void
   /** gira 90° os pilares indicados */
   rotateColumns: (ids: string[]) => void
   addBeamPath: (path: Vec2[]) => void
@@ -997,6 +999,8 @@ export const useStore = create<HFState>()(
           pos,
           section: { ...s.defaults.columnSection },
           rotationDeg: s.defaults.columnRotation,
+          // o ponto de inserção (canto, face) vira o ponto fixo deste pilar
+          ...(s.defaults.columnAnchor ? { fixedPoint: s.defaults.columnAnchor } : {}),
           baseLevelId: p.levels[baseIdx].id,
           topLevelId: p.levels[last].id,
         }
@@ -1160,6 +1164,18 @@ export const useStore = create<HFState>()(
         set({ project: r.project, dirty: true, results: null, analysisStatus: 'idle' })
         return 'ok'
       },
+      setColumnFixedPoint: (id, anchor) =>
+        set((s) => ({
+          project: {
+            ...s.project,
+            columns: s.project.columns.map((c) => {
+              if (c.id !== id) return c
+              const { fixedPoint: _, ...rest } = c
+              return anchor === 'c' ? rest : { ...rest, fixedPoint: anchor }
+            }),
+          },
+          dirty: true,
+        })),
       resizeColumn: (id, patch, anchor) =>
         set((s) => {
           const c = s.project.columns.find((x) => x.id === id)

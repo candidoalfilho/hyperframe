@@ -320,7 +320,7 @@ function beamGroups(
 
     // ---- positivas: centradas no vão, ganchos para cima nas pontas da viga
     const p = d.positive
-    if (p.n > 0) {
+    if (p.n > 0 && !p.shared) {
       const legS = p.legStart ?? 0
       const legE = p.legEnd ?? 0
       const run = Math.max(p.length - legS - legE, 0.1)

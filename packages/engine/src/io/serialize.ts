@@ -1,3 +1,4 @@
+import { sanitizeRebarSettings } from '../model/rebarSettings'
 import type { Project } from '../model/types'
 import { normalizeBeamDz } from '../model/beamAxis'
 
@@ -105,6 +106,7 @@ export function normalizeProject(p: Project): Project {
   if (p.settings.notionalImperfections === undefined) p.settings.notionalImperfections = true
   if (p.settings.secondOrderGammaZ === undefined) p.settings.secondOrderGammaZ = true
   if (p.settings.slabMethod === undefined) p.settings.slabMethod = 'marcus'
+  if (p.settings.rebar !== undefined) p.settings.rebar = sanitizeRebarSettings(p.settings.rebar)
   if (p.underlay === undefined) p.underlay = null
   if (p.rebarOverrides === undefined) p.rebarOverrides = []
   if (p.foundationOverrides === undefined) p.foundationOverrides = []

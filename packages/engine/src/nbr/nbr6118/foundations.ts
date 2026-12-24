@@ -5,6 +5,8 @@
  */
 
 export interface FootingInput {
+  /** bitolas permitidas pelo projeto, m (issue #63) */
+  barPhis?: readonly number[]
   /** carga vertical de serviço (G+Q característica), kN */
   nServ: number
   /** momentos de serviço na base, kN·m (podem ser 0) */
@@ -46,8 +48,12 @@ export interface FootingResult {
 
 const FOOTING_BARS = [0.01, 0.0125, 0.016, 0.02]
 
-function pickFootingBars(asTotal: number, width: number): string {
+/** marca na especificação: nem a maior bitola permitida dá passo ≥ 8 cm */
+export const FOOTING_BARS_SHORT = '(não cabe: bitola maior ou sapata maior)'
+
+function pickFootingBars(asTotal: number, width: number, phis?: readonly number[]): string {
   if (asTotal < 1e-9) return '—'
+  if (phis) return pickFootingRange(asTotal, width, phis)
   for (const phi of FOOTING_BARS) {
     const aPhi = (Math.PI * phi * phi) / 4
     const n = Math.max(2, Math.ceil(asTotal / aPhi))
@@ -61,6 +67,18 @@ function pickFootingBars(asTotal: number, width: number): string {
   const aPhi = (Math.PI * phi * phi) / 4
   const n = Math.max(2, Math.ceil(asTotal / aPhi))
   return `${n} φ 20 c/ ${Math.max(8, Math.floor((width / n) * 100))}`
+}
+
+/**
+ * Com a faixa do projeto (issue #63): menor bitola com passo de 10 a 30 cm,
+ * completando barras se a área pedir passo maior que 30 cm; na falta, a maior.
+ */
+function pickFootingRange(asTotal: number, width: number, phis: readonly number[]): string {
+  const nOf = (phi: number) => Math.max(2, Math.ceil(asTotal / ((Math.PI * phi * phi) / 4) - 1e-9), Math.ceil(width / 0.3 - 1e-9))
+  const phi = phis.find((p) => width / nOf(p) >= 0.1) ?? phis[phis.length - 1]
+  const n = nOf(phi)
+  const s = width / n
+  return `${n} φ ${Math.round(phi * 10000) / 10} c/ ${Math.max(1, Math.floor(s * 100 + 1e-9))}${s < 0.08 ? ` ${FOOTING_BARS_SHORT}` : ''}`
 }
 
 const round5up = (v: number) => Math.ceil(v / 0.05 - 1e-9) * 0.05
@@ -118,6 +136,12 @@ export function designFooting(inp: FootingInput): FootingResult {
     notes.push('Sapata muito grande — avaliar estacas/tubulões.')
   }
 
+  const specA = pickFootingBars(asA, b, inp.barPhis)
+  const specB = pickFootingBars(asB, a, inp.barPhis)
+  if (specA.includes(FOOTING_BARS_SHORT) || specB.includes(FOOTING_BARS_SHORT)) {
+    if (status === 'ok') status = 'atencao'
+    notes.push('As bitolas escolhidas para fundações deixam as barras a menos de 8 cm — amplie a faixa ou aumente a sapata.')
+  }
   notes.push(
     'Faces INCLINADAS (tronco de pirâmide): h junto ao pilar, h0 na borda — rodapé vertical de h0 p/ apoio da fôrma.',
   )
@@ -134,8 +158,8 @@ export function designFooting(inp: FootingInput): FootingResult {
     insideKern,
     asA,
     asB,
-    specA: pickFootingBars(asA, b),
-    specB: pickFootingBars(asB, a),
+    specA,
+    specB,
     status,
     notes,
   }

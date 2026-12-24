@@ -1,3 +1,5 @@
+import { barLayers, flexureCapacity } from './design/rebarCheck'
+import { barPhisOf, beamEffectiveDepth, phiRangeText } from './model/rebarSettings'
 import type { Project } from './model/types'
 import { buildAnalysisModel, slabOpeningsArea } from './analysis/buildModel'
 import { numberDofs, solvePass } from './analysis/solve'
@@ -941,11 +943,35 @@ function designBeams(
     groups.set(key, list)
   })
 
+  const beamPhis = barPhisOf(project.settings, 'beams')
+  const stirrupPref = project.settings.rebar?.beamStirrup
   for (const [key, memberIds] of groups) {
     memberIds.sort((a, b) => a - b)
     const first = model.members[memberIds[0]]
     const { bw, h } = first.section
-    const d = Math.max(h - cover - 0.0063 - 0.008, 0.5 * h)
+    // armadura que não coube em 2 camadas com as bitolas permitidas (issue #63)
+    let noFit = false
+    const pickBeamBars = (as: number, width: number, md = 0, flange?: { bf: number; hf: number }) => {
+      const opts = { phis: beamPhis, stirrup: stirrupPref }
+      // d é nominal (1 camada de φ16); em 2 camadas o centro das barras sobe e o
+      // momento resistente é conferido na posição real (§17.2.2)
+      const accept = (n: number, phi: number) => {
+        const real = h - barLayers(n, phi, width, cover, stirrupPref ?? 0.0063).yBar
+        const cap = flexureCapacity({ as: (n * Math.PI * phi * phi) / 4, d: real, bw: width, fcd: cp.fcd, fyd: fydV, flange })
+        return cap.mrd >= md * 0.995
+      }
+      let r = pickBars(as, width, cover, md >= 0.1 ? { ...opts, accept } : opts)
+      if (!r.fits && md >= 0.1) r = pickBars(as, width, cover, opts)
+      if (!r.fits) noFit = true
+      return r
+    }
+    const withFit = (note: string | undefined, fits: boolean) =>
+      fits
+        ? note
+        : [note, `as barras não cabem na largura em 2 camadas${beamPhis ? ` com as bitolas escolhidas (${phiRangeText(beamPhis)}): amplie a faixa ou aumente a seção` : ': aumente a seção'}`]
+            .filter(Boolean)
+            .join('; ')
+    const d = beamEffectiveDepth(h, cover, stirrupPref)
     const length = memberIds.reduce((s, mi) => s + model.members[mi].length, 0)
 
     let mdPos = 0
@@ -1052,7 +1078,7 @@ function designBeams(
     const mkFlex = (md: number): FlexureDesign => {
       const r = designBeamFlexure({ md, ...flexInput })
       const asFinal = Math.max(r.as, r.asMin)
-      const bars = pickBars(asFinal, bw, cover)
+      const bars = pickBeamBars(asFinal, bw, r.ok ? md : 0)
       return {
         md,
         as: asFinal,
@@ -1063,14 +1089,14 @@ function designBeams(
         barsN: bars.n,
         barsPhi: bars.phi,
         ok: r.ok,
-        note: r.note,
+        note: withFit(r.note, bars.fits),
       }
     }
     const mkFlexT = (md: number): FlexureDesign => {
       if (!flange) return mkFlex(md)
       const r = designTBeamFlexure({ md, bw, bf: flange.bf, hf: flange.hf, h, d, fcd: cp.fcd, fyd: fydV, fck: cp.fck })
       const asFinal = Math.max(r.as, r.asMin)
-      const bars = pickBars(asFinal, bw, cover)
+      const bars = pickBeamBars(asFinal, bw, r.ok ? md : 0, flange)
       const noteT = `Mesa colaborante bf = ${Math.round(flange.bf * 100)} cm (§14.6.2.2)${r.flangeOnly ? '' : ' — LN na alma'}`
       return {
         md,
@@ -1083,7 +1109,7 @@ function designBeams(
         barsN: bars.n,
         barsPhi: bars.phi,
         ok: r.ok,
-        note: r.note ? `${noteT}; ${r.note}` : noteT,
+        note: withFit(r.note ? `${noteT}; ${r.note}` : noteT, bars.fits),
       }
     }
     let positive = mkFlexT(mdPos)
@@ -1101,7 +1127,7 @@ function designBeams(
     })
     if (deep.isDeep) {
       const asDeep = Math.max(positive.as, deep.asTie)
-      const bars = pickBars(asDeep, bw, cover)
+      const bars = pickBeamBars(asDeep, bw)
       positive = {
         ...positive,
         as: asDeep,
@@ -1110,7 +1136,7 @@ function designBeams(
         barsN: bars.n,
         barsPhi: bars.phi,
         ok: positive.ok && deep.ok,
-        note: [positive.note, ...deep.notes].filter(Boolean).join('; '),
+        note: withFit([positive.note, ...deep.notes].filter(Boolean).join('; ') || undefined, bars.fits),
       }
     }
     const withCut = (f: FlexureDesign, fromLeft: boolean, mdSup: number): FlexureDesign => {
@@ -1148,7 +1174,7 @@ function designBeams(
       vrd2: shearR.vrd2,
       bw,
       h,
-      c1: cover + 0.0063 + 0.008,
+      c1: cover + Math.max(0.0063, stirrupPref ?? 0) + 0.008,
       fck: cp.fck,
       fcd: cp.fcd,
       fctd: cp.fctd,
@@ -1176,6 +1202,7 @@ function designBeams(
       a0: faces.a0,
       a1: faces.a1,
       layout: project.settings.stirrupLayout ?? 'uniforme',
+      phi: stirrupPref,
       bw,
       d,
       vd,
@@ -1210,7 +1237,7 @@ function designBeams(
 
     const fail =
       !positive.ok || !(negLeft?.ok ?? true) || !(negRight?.ok ?? true) || !shearR.ok || !torsionR.ok || !stirrups.ok
-    const warn = positive.xd > 0.35 || vd > 0.9 * shearR.vrd2 || torsionR.interaction > 0.9
+    const warn = positive.xd > 0.35 || vd > 0.9 * shearR.vrd2 || torsionR.interaction > 0.9 || noFit
     const [beamId] = key.split('|')
 
     // VIGA INCLINADA (issue #37): o vão é dimensionado à flexão simples com os

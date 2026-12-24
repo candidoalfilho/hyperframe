@@ -2,6 +2,19 @@
 
 export * from './model/types'
 export * from './model/presets'
+export {
+  REBAR_CHOICES,
+  REBAR_DEFAULTS,
+  STIRRUP_CHOICES,
+  rebarSettingsText,
+  sanitizeRebarSettings,
+  MIN_STOCK_LENGTH,
+  barPhisOf,
+  phiRangeText,
+  type PhiRange,
+  type RebarElement,
+  type RebarSettings,
+} from './model/rebarSettings'
 export { wallLoadFromCalc, type WallLoadBreakdown } from './model/wallLoad'
 export {
   SLAB_LOAD_SIZE_DEFAULT,

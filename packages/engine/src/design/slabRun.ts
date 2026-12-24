@@ -1,3 +1,6 @@
+import { barPhisOf, phiRangeText } from '../model/rebarSettings'
+import { SLAB_BARS_SHORT } from '../nbr/nbr6118/slabDesign'
+import { RIB_BARS_NONE } from '../nbr/nbr6118/ribbedSlab'
 import { columnPosAtLevel } from '../model/columnAxis'
 import type { FloorPlan, Project, Slab, Vec2 } from '../model/types'
 import type {
@@ -617,6 +620,7 @@ export function runSlabDesign(
             : null
         const kLat = cc?.factor ?? 1
         const latticeDesign = designLatticeSlab({
+          barPhis: barPhisOf(project.settings, 'slabs'),
           lattice: lat,
           topping: slab.ribbed.topping,
           span,
@@ -754,6 +758,7 @@ export function runSlabDesign(
       if (slab.ribbed) {
         const ribbedAt = (k: number) =>
           designRibbedSlab({
+          barPhis: barPhisOf(project.settings, 'slabs'),
           a: { span: spanA, fixedEnds: fixedA },
           b: { span: spanB, fixedEnds: fixedB },
           h: slab.thickness,
@@ -823,6 +828,7 @@ export function runSlabDesign(
       }
       const solidAt = (k: number) =>
         designSlab({
+          barPhis: barPhisOf(project.settings, 'slabs'),
         a: strip('a'),
         b: strip('b'),
         thickness: slab.thickness,
@@ -918,6 +924,26 @@ export function runSlabDesign(
         `Vibração (§23.3): f1 = ${vib.f1.toFixed(1)} Hz ≥ 1,2·fcrit = ${vib.limit.toFixed(1)} Hz — OK.`,
       )
     }
+  }
+  // armadura que nem a maior bitola permitida cobre com passo ≥ 7,5 cm
+  const phis = barPhisOf(project.settings, 'slabs')
+  for (const item of out) {
+    const g = item.gridDesign
+    const m = item.design
+    const r = item.ribbedDesign
+    const specs = [
+      ...(g ? [g.specX, g.specXSup, g.specY, g.specYSup] : []),
+      ...(m ? [m.dirA.spanSpec, m.dirA.supportSpec, m.dirB.spanSpec, m.dirB.supportSpec] : []),
+      ...(r ? [r.dirA.supportSpec, r.dirB.supportSpec, r.dirA.ribBars, r.dirB.ribBars] : []),
+      ...(item.latticeDesign ? [item.latticeDesign.supportSpec, item.latticeDesign.negConstructiveSpec] : []),
+    ]
+    if (!specs.some((x) => x?.includes(SLAB_BARS_SHORT) || x === RIB_BARS_NONE)) continue
+    if (item.status === 'ok') item.status = 'atencao'
+    item.notes.push(
+      phis
+        ? `As bitolas escolhidas para lajes (${phiRangeText(phis)}) não cobrem a armadura calculada com espaçamento executável — amplie a faixa ou aumente a espessura.`
+        : 'A armadura calculada não cabe com espaçamento executável — aumente a espessura.',
+    )
   }
   // aberturas das lajes dimensionadas por métodos que não as consideram
   // (Marcus, nervurada, treliçada): entram sem reforço — verificação manual
@@ -1320,6 +1346,7 @@ function designSlabByGrid(
       `${supportedEdges.length} borda(s) apoiada(s)${interior.length > 0 ? `, ${interior.length} pilar(es) interno(s)` : ''}.`,
   )
 
+  const slabPhis = barPhisOf(project.settings, 'slabs')
   const gridDesign: SlabGridDesign = {
     mxSpan,
     mxSupport: mxSup,
@@ -1329,10 +1356,10 @@ function designSlabByGrid(
     asXSup: fXSup.as,
     asY: fY.as,
     asYSup: fYSup.as,
-    specX: pickSlabBars(fX.as, h),
-    specXSup: mxSup > 0.1 ? pickSlabBars(fXSup.as, h) : '—',
-    specY: pickSlabBars(fY.as, h),
-    specYSup: mySup > 0.1 ? pickSlabBars(fYSup.as, h) : '—',
+    specX: pickSlabBars(fX.as, h, slabPhis),
+    specXSup: mxSup > 0.1 ? pickSlabBars(fXSup.as, h, slabPhis) : '—',
+    specY: pickSlabBars(fY.as, h, slabPhis),
+    specYSup: mySup > 0.1 ? pickSlabBars(fYSup.as, h, slabPhis) : '—',
     deflection,
     deflectionLimit,
     deflectionOk,

@@ -1126,6 +1126,10 @@ export interface BeamDetailSpan {
     /** ancoragem de cada ponta no apoio (issue #25) */
     anchorStart?: BarEndAnchorage
     anchorEnd?: BarEndAnchorage
+    /** barra única que passa por vários vãos (issue #63): 1º e último `spanIndex` */
+    continuous?: { from: number; to: number }
+    /** referência: a barra está gravada no vão `continuous.from` (não desenhar de novo) */
+    shared?: boolean
   }
   negLeft: BeamTopBar | null
   negRight: BeamTopBar | null

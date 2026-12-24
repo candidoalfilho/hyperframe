@@ -16,6 +16,7 @@ import {
 import { useStore } from '../store'
 import { NumberField, OptionalNumberField } from './NumberField'
 import FireSettings from './FireSettings'
+import RebarSettingsFields from './RebarSettingsFields'
 import { cm, fmt } from './format'
 import { IconClose, IconTrash } from '../components/Icons'
 import type { PileKind, SeismicParams, SoilKind, SoilLayerSPT } from '@hyperframe/engine'
@@ -1299,6 +1300,11 @@ export default function SettingsModal() {
                 })}
               </select>
             </div>
+          </Section>
+
+          {/* ------------------------------------------------ armaduras */}
+          <Section title="Armaduras">
+            <RebarSettingsFields />
           </Section>
 
           {/* ------------------------------------------------ copiloto IA */}

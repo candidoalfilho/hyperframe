@@ -263,48 +263,63 @@ function layerFits(nPerLayer: number, phi: number, usableWidth: number): boolean
  * Escolha de barras comerciais para As requerida (m²) numa viga de largura bw
  * com cobrimento `cover` e estribo φ6,3. Prefere 1 camada com 2–6 barras e a
  * menor área provida; se nada couber, admite 2 camadas (até 12 barras,
- * verificação de largura com ceil(n/2) barras por camada).
+ * verificação de largura com ceil(n/2) barras por camada). `opts.phis` limita
+ * as bitolas à faixa do projeto e `opts.stirrup` é a bitola do estribo escolhida
+ * (issue #63). `fits` = false: nenhuma bitola coube; o resultado é o melhor esforço.
  */
 export function pickBars(
   asRequired: number,
   bw: number,
   cover: number,
-): { spec: string; asProvided: number; n: number; phi: number } {
+  opts: {
+    phis?: readonly number[]
+    stirrup?: number
+    /** n barras de φ resistem na posição real delas? Se não, tenta mais uma barra */
+    accept?: (n: number, phi: number) => boolean
+  } = {},
+): { spec: string; asProvided: number; n: number; phi: number; fits: boolean } {
+  const list = opts.phis && opts.phis.length > 0 ? opts.phis : BAR_DIAMETERS
   if (asRequired <= 0) {
-    return { spec: '—', asProvided: 0, n: 0, phi: 0 }
+    return { spec: '—', asProvided: 0, n: 0, phi: 0, fits: true }
   }
 
   // largura útil entre faces internas dos estribos
-  const usable = bw - 2 * cover - 2 * STIRRUP_PHI
+  const usable = bw - 2 * cover - 2 * Math.max(STIRRUP_PHI, opts.stirrup ?? 0)
 
-  let best: { spec: string; asProvided: number; n: number; phi: number } | null = null
+  let best: { spec: string; asProvided: number; n: number; phi: number; fits: boolean } | null = null
+
+  const count = (phi: number, max: number): number => {
+    let n = Math.max(2, Math.ceil(asRequired / areaOf(phi)))
+    while (opts.accept && n <= max && !opts.accept(n, phi)) n++
+    return n
+  }
 
   // 1ª tentativa: camada única, 2 ≤ n ≤ 6
-  for (const phi of BAR_DIAMETERS) {
-    const n = Math.max(2, Math.ceil(asRequired / areaOf(phi)))
+  for (const phi of list) {
+    const n = count(phi, 6)
     if (n > 6) continue
     if (!layerFits(n, phi, usable)) continue
     const asProvided = n * areaOf(phi)
     if (!best || asProvided < best.asProvided) {
-      best = { spec: `${n} φ ${fmtMm(phi)}`, asProvided, n, phi }
+      best = { spec: `${n} φ ${fmtMm(phi)}`, asProvided, n, phi, fits: true }
     }
   }
   if (best) return best
 
   // 2ª tentativa: 2 camadas, n ≤ 12 (ceil(n/2) barras por camada)
-  for (const phi of BAR_DIAMETERS) {
-    const n = Math.max(2, Math.ceil(asRequired / areaOf(phi)))
+  for (const phi of list) {
+    const n = count(phi, 12)
     if (n > 12) continue
     if (!layerFits(Math.ceil(n / 2), phi, usable)) continue
     const asProvided = n * areaOf(phi)
     if (!best || asProvided < best.asProvided) {
-      best = { spec: `${n} φ ${fmtMm(phi)} (2 camadas)`, asProvided, n, phi }
+      best = { spec: `${n} φ ${fmtMm(phi)} (2 camadas)`, asProvided, n, phi, fits: true }
     }
   }
   if (best) return best
 
   // melhor esforço: nada coube — maior bitola em 2 camadas (revisar a seção)
-  const phi = BAR_DIAMETERS[BAR_DIAMETERS.length - 1]
+  const phi = list[list.length - 1]
   const n = Math.max(2, Math.ceil(asRequired / areaOf(phi)))
-  return { spec: `${n} φ ${fmtMm(phi)} (2 camadas)`, asProvided: n * areaOf(phi), n, phi }
+  return { spec: `${n} φ ${fmtMm(phi)} (2 camadas)`, asProvided: n * areaOf(phi), n, phi, fits: false }
 }

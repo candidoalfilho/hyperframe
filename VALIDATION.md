@@ -157,6 +157,12 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   para φ12,5. No edifício de exemplo, positiva de V1 no pilar de 25 cm: cabem 25 − 3 =
   22 cm, exigidos 10 cm ⇒ reta; negativa da mesma ponta na cobertura: ℓb,nec 26,5 cm >
   22 cm de reto, completada pela perna da dobra.
+- Faixa de bitolas, estribos e comprimento de barra (v0.2.86): sem escolha, o
+  edifício exemplo dá resultado idêntico ao da v0.2.85 (Marcus e grelha, sapata e
+  bloco). Vigas só com φ 8 a 12,5: 34 de 34 vãos passam na conferência de momento
+  com a posição real das barras. Altura útil com estribo φ 10: 50 − 3 − 1 − 0,8 =
+  45,2 cm. Máximo de 4 m: nenhuma peça de viga passa de 4 m; barra contínua conta
+  uma vez na lista de aço
 - Negativa da treliçada e lajes maciças no 3D (v0.2.85): painel de 4,00 × 4,50 m
   com vizinha em 2,70 m (60%) da borda → biapoiado, M = q·ℓ²/8, igual ao painel
   isolado; a regra anterior usava 9·q·ℓ²/128, 44% menor. Com a vizinha em toda a

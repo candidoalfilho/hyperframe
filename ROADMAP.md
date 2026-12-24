@@ -868,6 +868,29 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.86 — Issue #63: faixa de bitolas, estribo, comprimento de barra e ponto fixo por pilar
+
+> Pedidos de @iportugalengenharia-lang. Sem nada escolhido na seção nova, as
+> bitolas e os comprimentos seguem os de antes.
+
+- [x] **Faixa de bitolas longitudinais por elemento** (Parâmetros do projeto →
+  Armaduras): vigas, pilares, lajes e escadas, fundações. Quando a faixa não
+  resolve a peça, ela sai com aviso, nunca como ok
+- [x] **Bitola do estribo** de vigas (até bw/10, §18.3.3.2) e de pilares (no
+  mínimo φ/4, §18.4.3); estribo mais grosso reduz a altura útil
+- [x] **Comprimento máximo da barra**: emenda por traspasse acima dele, nas vigas
+  e nos muros de arrimo
+- [x] **Comprimento mínimo**: a positiva curta vira barra contínua com a do vão
+  vizinho, quando quantidade, bitola e altura são iguais e o total cabe no máximo
+- [x] **Ponto fixo guardado em cada pilar** ao mudar a seção
+- [x] Barras da viga em 2 camadas: a quantidade agora cobre o momento com a
+  posição real das barras (podia faltar cerca de 1%, e a conferência reprovava)
+
+**Fora desta versão**
+- [ ] Escolher a posição da emenda (hoje divide a barra em peças iguais)
+- [ ] Comprimento mínimo para as negativas
+- [ ] Faixa de bitolas em reservatórios, radier e muros de arrimo
+
 ## v0.2.85 — Issue #17: armaduras das maciças no 3D e negativa só onde há laje
 
 > Pedido de @Eng-Carlos. **Correção de segurança (treliçada contínua e nervurada

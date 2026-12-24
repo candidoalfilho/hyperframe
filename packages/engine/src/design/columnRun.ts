@@ -1,3 +1,4 @@
+import { barPhisOf } from '../model/rebarSettings'
 import { columnAxisInfo } from '../model/columnAxis'
 import type { Project } from '../model/types'
 import type {
@@ -49,6 +50,7 @@ export function runColumnDesign(
 
     const info = columnSectionInfo(col.section)
     const ac = info.A
+    const colPhis = barPhisOf(project.settings, 'columns')
     const sec: ColumnSectionDef = {
       bw: info.bu,
       h: info.bv,
@@ -60,6 +62,7 @@ export function runColumnDesign(
       polygon: info.polygon,
       ac: info.A,
       minDim: info.minDim,
+      stirrupPhi: project.settings.rebar?.columnStirrup,
     }
     // raios de giração por direção (esbeltez)
     const iU = Math.sqrt(info.Iu / info.A)
@@ -160,12 +163,14 @@ export function runColumnDesign(
           fcd: cp.fcd,
           fyd: fydV,
           es: project.settings.steel.Es,
+          phis: colPhis,
+          stirrupPhi: project.settings.rebar?.columnStirrup,
         })
         if (!wall || cand.asTotal > wall.asTotal) wall = cand
       }
     }
 
-    const design = designColumnSection(sec, demands, Math.max(asMin, wall?.asTotal ?? 0))
+    const design = designColumnSection(sec, demands, Math.max(asMin, wall?.asTotal ?? 0), colPhis)
 
     const worst = demands.reduce((b, d) => (d.nd > b.nd ? d : b), demands[0])
     const notes = [...design.notes]

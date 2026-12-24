@@ -401,7 +401,11 @@ function ProjectInspector({ project }: { project: Project }) {
 
         <div className="field">
           <label className="label">Pilar — ponto de inserção</label>
-          <AnchorPicker hint="Ponto da seção que fica sob o cursor ao inserir." />
+          <AnchorPicker
+            hint="Ponto da seção que fica sob o cursor ao inserir."
+            value={defaults.columnAnchor ?? 'c'}
+            onChange={(a) => setDefaults({ columnAnchor: a === 'c' ? undefined : a })}
+          />
         </div>
 
         <div className="field">
@@ -556,6 +560,7 @@ function ProjectInspector({ project }: { project: Project }) {
 function ColumnInspector({ col, project }: { col: Column; project: Project }) {
   const updateColumn = useStore((s) => s.updateColumn)
   const setGeom = useColumnGeomUpdate()
+  const setColumnFixedPoint = useStore((s) => s.setColumnFixedPoint)
   const deleteElement = useStore((s) => s.deleteElement)
   const activeLevelId = useStore((s) => s.activeLevelId)
 
@@ -647,7 +652,11 @@ function ColumnInspector({ col, project }: { col: Column; project: Project }) {
 
       <div className="field">
         <label className="label">Ponto fixo ao mudar a seção</label>
-        <AnchorPicker hint="Fica parado quando a seção ou a rotação mudam." />
+        <AnchorPicker
+          hint={`Fica parado quando a seção ou a rotação do ${col.name} mudam. Cada pilar guarda o seu.`}
+          value={col.fixedPoint ?? 'c'}
+          onChange={(a) => setColumnFixedPoint(col.id, a)}
+        />
       </div>
 
       {col.section.shape !== 'circle' && (

@@ -18,6 +18,8 @@ import { designBeamFlexure, designBeamShear, pickBars } from '../nbr6118/beamDes
  */
 
 export interface StrapBeamInput {
+  /** bitolas permitidas pelo projeto, m (issue #63) */
+  barPhis?: readonly number[]
   /** carga de serviço do pilar de divisa (G+Q), kN */
   n1Serv: number
   /** excentricidade eixo do pilar → CG da sapata, m (projeção na direção P1→P2) */
@@ -105,7 +107,7 @@ export function designStrapBeam(inp: StrapBeamInput): StrapBeamResult {
   }
   const d = h - D_PRIME
   const asTop = Math.max(flex.as, flex.asMin)
-  const top = pickBars(asTop, inp.bw, 0.04)
+  const top = pickBars(asTop, inp.bw, 0.04, { phis: inp.barPhis })
 
   const shear = designBeamShear({
     vd: vSd,
@@ -124,6 +126,10 @@ export function designStrapBeam(inp: StrapBeamInput): StrapBeamResult {
   if (!flex.ok || !shear.ok) {
     status = 'falha'
     notes.push('Seção da viga alavanca insuficiente — aumente bw/h ou reduza a excentricidade.')
+  }
+  if (!top.fits) {
+    if (status === 'ok') status = 'atencao'
+    notes.push('As barras superiores não cabem em 2 camadas com as bitolas permitidas — amplie a faixa ou a largura da viga.')
   }
   if (inp.e / inp.L > 0.25) {
     if (status === 'ok') status = 'atencao'
