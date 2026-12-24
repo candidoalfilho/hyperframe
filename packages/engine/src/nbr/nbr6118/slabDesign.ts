@@ -32,6 +32,8 @@ export interface SlabStripInput {
 }
 
 export interface SlabDesignInput {
+  /** bitolas permitidas pelo projeto, m (issue #63) */
+  barPhis?: readonly number[]
   /** direção A e B (A = ao longo da 1ª borda do polígono) */
   a: SlabStripInput
   b: SlabStripInput
@@ -99,14 +101,18 @@ export function cantileverGammaN(h: number): number {
   return Math.max(1, 1.95 - 0.05 * h * 100)
 }
 
+/** marca na especificação: nem a maior bitola permitida dá passo ≥ 7,5 cm */
+export const SLAB_BARS_SHORT = '(adensar/aumentar h)'
+
 /** escolha de malha: menor φ com espaçamento dentro de [7,5 cm; min(2h, 20 cm)] */
 export function pickSlabBarsDetail(
   as: number,
   thickness: number,
+  phis: readonly number[] = SLAB_BAR_DIAMETERS,
 ): { spec: string; phi: number; spacing: number } | null {
   const sMax = Math.min(2 * thickness, 0.2)
   if (as < 1e-9) return null
-  for (const phi of SLAB_BAR_DIAMETERS) {
+  for (const phi of phis) {
     const aPhi = (Math.PI * phi * phi) / 4
     let s = aPhi / as
     if (s > sMax) s = sMax
@@ -116,15 +122,15 @@ export function pickSlabBarsDetail(
       return { spec: `φ${mm % 1 === 0 ? mm.toFixed(0) : mm} c/ ${scm}`, phi, spacing: scm / 100 }
     }
   }
-  const phi = SLAB_BAR_DIAMETERS[SLAB_BAR_DIAMETERS.length - 1]
+  const phi = phis[phis.length - 1]
   const aPhi = (Math.PI * phi * phi) / 4
   const s = Math.max(0.05, aPhi / as)
   const scm = Math.floor(s * 100)
-  return { spec: `φ12.5 c/ ${scm} (adensar/aumentar h)`, phi, spacing: scm / 100 }
+  return { spec: `φ${Math.round(phi * 10000) / 10} c/ ${scm} ${SLAB_BARS_SHORT}`, phi, spacing: scm / 100 }
 }
 
-export function pickSlabBars(as: number, thickness: number): string {
-  return pickSlabBarsDetail(as, thickness)?.spec ?? '—'
+export function pickSlabBars(as: number, thickness: number, phis?: readonly number[]): string {
+  return pickSlabBarsDetail(as, thickness, phis)?.spec ?? '—'
 }
 
 /** ρmin de tab. 17.3 (mesma do beamDesign) aplicada a lajes */
@@ -250,8 +256,8 @@ export function designSlab(inp: SlabDesignInput): SlabDesignOutput {
         asSpan: other === strip && isCant ? asMinSpan : asBottom,
         asSpanMin: asMinSpan,
         asSupport: asSup,
-        spanSpec: pickSlabBars(other === strip && isCant ? asMinSpan : asBottom, h),
-        supportSpec: m > 0 ? pickSlabBars(asSup, h) : '—',
+        spanSpec: pickSlabBars(other === strip && isCant ? asMinSpan : asBottom, h, inp.barPhis),
+        supportSpec: m > 0 ? pickSlabBars(asSup, h, inp.barPhis) : '—',
         ok: flex.ok,
         note: flex.note,
       }
@@ -296,8 +302,8 @@ export function designSlab(inp: SlabDesignInput): SlabDesignOutput {
       asSpan,
       asSpanMin: asMinSpan,
       asSupport,
-      spanSpec: pickSlabBars(asSpan, h),
-      supportSpec: mSupportD > 0 ? pickSlabBars(asSupport, h) : '—',
+      spanSpec: pickSlabBars(asSpan, h, inp.barPhis),
+      supportSpec: mSupportD > 0 ? pickSlabBars(asSupport, h, inp.barPhis) : '—',
       ok: flexSpan.ok,
       note: flexSpan.note,
     }

@@ -1,3 +1,4 @@
+import { barPhisOf } from '../model/rebarSettings'
 import type { Project } from '../model/types'
 import type { StairDesignResultItem } from '../analysis/types'
 import { bbox } from '../geometry/geometry'
@@ -38,6 +39,7 @@ export function runStairDesign(project: Project): StairDesignResultItem[] {
       const kind = st.kind ?? 'reto'
       const landingDepth = st.landingDepth ?? 1.2
       const common = {
+        barPhis: barPhisOf(project.settings, 'slabs'),
         waist: st.waist,
         riser: st.riser,
         tread: st.tread,

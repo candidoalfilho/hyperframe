@@ -15,6 +15,8 @@ import { designBeamFlexure } from './beamDesign'
 import { pickSlabBars } from './slabDesign'
 
 export interface StairDesignInput {
+  /** bitolas permitidas pelo projeto, m (issue #63) */
+  barPhis?: readonly number[]
   /** vão horizontal do lance entre apoios, m */
   span: number
   /** espessura da laje do lance, m */
@@ -139,9 +141,9 @@ export function designStair(inp: StairDesignInput): StairDesignOutput {
     vd,
     as,
     asMin,
-    spec: pickSlabBars(as, inp.waist),
+    spec: pickSlabBars(as, inp.waist, inp.barPhis),
     asDist,
-    distSpec: pickSlabBars(asDist, inp.waist),
+    distSpec: pickSlabBars(asDist, inp.waist, inp.barPhis),
     deflection,
     deflectionLimit,
     blondel,
@@ -236,9 +238,9 @@ export function designStairLanding(inp: StairLandingInput): StairDesignOutput {
     vd,
     as,
     asMin,
-    spec: pickSlabBars(as, inp.waist),
+    spec: pickSlabBars(as, inp.waist, inp.barPhis),
     asDist,
-    distSpec: pickSlabBars(asDist, inp.waist),
+    distSpec: pickSlabBars(asDist, inp.waist, inp.barPhis),
     deflection,
     deflectionLimit: L / 250,
     blondel,

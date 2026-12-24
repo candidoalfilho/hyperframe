@@ -1,3 +1,4 @@
+import { barPhisOf } from '../model/rebarSettings'
 import type { Project } from '../model/types'
 import type {
   AnalysisModel,
@@ -114,6 +115,7 @@ export function runFoundationDesign(
 
     if (kind === 'estacas') {
       const pileCap = designPileCap({
+        barPhis: barPhisOf(project.settings, 'foundations'),
         nServ,
         ap,
         bp,
@@ -158,6 +160,7 @@ export function runFoundationDesign(
       if (n2 !== null && n2 > 1e-6 && L > 0.3) {
         const infoP = columnSectionInfo(partnerC.section)
         const cf = designCombinedFooting({
+        barPhis: barPhisOf(project.settings, 'foundations'),
           n1Serv: nServ,
           n2Serv: n2,
           L,
@@ -239,6 +242,7 @@ export function runFoundationDesign(
       const ePar = L > 1e-6 ? (ov.offset.x * ux + ov.offset.y * uy) / L : 0
       if (ePar > 0.01 && L > eMag + 0.2) {
         const sb = designStrapBeam({
+        barPhis: barPhisOf(project.settings, 'foundations'),
           n1Serv: nServ,
           e: ePar,
           L,
@@ -288,6 +292,7 @@ export function runFoundationDesign(
     }
 
     const footing = designFooting({
+        barPhis: barPhisOf(project.settings, 'foundations'),
       nServ: nFooting,
       ma: maF,
       mb: mbF,

@@ -26,6 +26,9 @@ import {
  */
 
 export interface WallColumnInput {
+  /** bitolas verticais e estribo escolhidos no projeto (issue #63) */
+  phis?: readonly number[]
+  stirrupPhi?: number
   /** comprimento da parede (dimensão longa), m */
   length: number
   /** espessura, m */
@@ -79,7 +82,7 @@ export interface WallColumnOutput {
 const V_BARS = [0.01, 0.0125, 0.016, 0.02]
 const H_BARS = [0.008, 0.01, 0.0125]
 
-function meshSpec(asPerM: number, bars: number[], sMax: number, suffix: string): string {
+function meshSpec(asPerM: number, bars: readonly number[], sMax: number, suffix: string): string {
   for (const phi of bars) {
     const aPhi = (Math.PI * phi * phi) / 4
     let sp = Math.min(sMax, aPhi / Math.max(asPerM, 1e-9))
@@ -151,9 +154,10 @@ export function designWallColumn(inp: WallColumnInput): WallColumnOutput {
       shape: 'rect',
       ac: w * t,
       minDim: t,
+      stirrupPhi: inp.stirrupPhi,
     }
     const asMinL = Math.max((0.15 * ndL) / inp.fyd, 0.004 * w * t)
-    const d = designColumnSection(sec, [{ label: `lâmina ${i + 1}`, nd: ndL, mu: 0, mv: mdLocal }], asMinL)
+    const d = designColumnSection(sec, [{ label: `lâmina ${i + 1}`, nd: ndL, mu: 0, mv: mdLocal }], asMinL, inp.phis)
     const asL = Math.max(d.arrangement?.as ?? asMinL, asMinL)
     asTotal += asL
     if (!d.ok) allOk = false
@@ -172,7 +176,7 @@ export function designWallColumn(inp: WallColumnInput): WallColumnOutput {
 
   const asVFacePerM = asTotal / (2 * L)
   const sMax = Math.min(0.2, 2 * t)
-  const vSpec = meshSpec(asVFacePerM, V_BARS, sMax, ' por face')
+  const vSpec = meshSpec(asVFacePerM, inp.phis ?? V_BARS, sMax, ' por face')
   // horizontal: máx(25% da vertical; 0,15% Ac) por metro de altura (2 faces)
   const asHPerM = Math.max(0.25 * (asTotal / L), 0.0015 * t)
   const hSpec = meshSpec(asHPerM / 2, H_BARS, sMax, ' por face')

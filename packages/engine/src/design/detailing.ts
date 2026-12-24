@@ -1,3 +1,4 @@
+import { STOCK_BAR_LENGTH, maxBarLengthOf, minBarLengthOf } from '../model/rebarSettings'
 import { columnAxisInfo } from '../model/columnAxis'
 import type { BarAnchorage, Project, RebarOverride } from '../model/types'
 import type {
@@ -42,8 +43,7 @@ import type { HangerPlan, TopBarGroup } from './topBars'
 const STEEL_DENSITY = 7850
 const round5 = (v: number) => Math.ceil(v / 0.05 - 1e-9) * 0.05
 
-/** comprimento comercial de barra, m */
-export const STOCK_BAR_LENGTH = 12
+export { STOCK_BAR_LENGTH }
 
 /** entrada horizontal da negativa de EXTREMIDADE p/ dentro do apoio, m —
  *  aproximação (até a face externa − cobrimento num pilar usual); a ancoragem
@@ -298,28 +298,12 @@ export function runDetailing(
     topPlans.set(beamId, { groups, hangers, x: supportStations(list), pos: new Map() })
   }
 
-  const beams: BeamDetailSpan[] = []
-  const pendingRefs: { ref: BeamTopBar; plan: { pos: Map<TopBarGroup, { pos: number }> }; g: TopBarGroup }[] = []
-  for (const bd of [...spansByBeam.values()].flat()) {
-    const reps = levelsPerPlan.get(planOfBeam.get(bd.beamId) ?? '') ?? 1
-    const { bw, h } = bd.section
+  /** positiva de um vão: barras, ancoragens e trecho reto (medido da ponta esquerda do vão) */
+  const positiveOf = (bd: BeamSpanDesign, k: number, last: number) => {
+    const { h } = bd.section
     const L = bd.length
-    // numeração por beamId: o mesmo NOME (V1) pode repetir em plantas distintas
-    const group = bd.beamId
-    const el = `Viga ${bd.beamName} vão ${bd.spanIndex + 1}`
     const leg = legOf(bd)
-    const siblings = spansByBeam.get(bd.beamId)!
-    /** posição deste vão na viga (0 = primeiro) */
-    const k = siblings.indexOf(bd)
-
-    // ajustes do editor de armaduras (n/φ/passo manuais por posição)
-    const ovOf = (slot: RebarOverride['slot']) => ovFind(bd.beamId, bd.spanIndex, slot)
-    const manualNote = (asCalc: number, n: number, phi: number): string =>
-      n * aPhi(phi) + 1e-12 < asCalc
-        ? 'AJUSTE MANUAL — As efetivo MENOR que o calculado!'
-        : 'ajuste manual do engenheiro'
-
-    const ovP = ovOf('positive')
+    const ovP = ovFind(bd.beamId, bd.spanIndex, 'positive')
     const posPhi = ovP?.phi ?? bd.positive.barsPhi
     const posN = ovP?.n ?? bd.positive.barsN
 
@@ -328,7 +312,7 @@ export function runDetailing(
     // reta se lb,nec cabe e com gancho se não cabe (§18.3.2.4.1); no apoio
     // interno passa lb,nec além do eixo. Acima de 12 m, emenda por traspasse (§9.5.2)
     const hookStart = k === 0
-    const hookEnd = k === siblings.length - 1
+    const hookEnd = k === last
     const asEfPos = ovP ? posN * aPhi(posPhi) : bd.positive.asProvided || bd.positive.as
     const stPhiPos = stirrupPhiOf(bd)
     const yPos = coverBeam + stPhiPos + posPhi / 2
@@ -386,11 +370,109 @@ export function runDetailing(
       posX0 = midPos - run / 2
       posX1 = midPos + run / 2
     }
+    return { ovP, posPhi, posN, asEfPos, ancS, ancE, geometric, hooksPos, posX0, posX1, posLen, posLenAuto }
+  }
+
+  // positivas contínuas (issue #63): a barra menor que o mínimo pedido é unida à
+  // do vão vizinho quando as duas têm a mesma quantidade e bitola, sem ajuste
+  // manual, e o conjunto cabe numa peça
+  const stock = maxBarLengthOf(project.settings)
+  const minBar = minBarLengthOf(project.settings)
+  type PosGeom = ReturnType<typeof positiveOf>
+  interface PosRun {
+    from: number
+    to: number
+    x0: number
+    x1: number
+    length: number
+  }
+  const posPlans = new Map<string, { geoms: PosGeom[]; runs: PosRun[] }>()
+  for (const [beamId, list] of spansByBeam) {
+    const x = topPlans.get(beamId)!.x
+    const geoms = list.map((bd, k) => positiveOf(bd, k, list.length - 1))
+    const runs: PosRun[] = []
+    const join = (r: PosRun, k: number): PosRun => {
+      const a = geoms[r.from]
+      const b = geoms[k]
+      const x1 = x[k] - x[r.from] + b.posX1
+      const raw = x1 - r.x0 + a.ancS.hookLength + b.ancE.hookLength
+      const length = a.geometric || b.geometric ? Math.floor(raw * 100 + 1e-6) / 100 : round5(raw)
+      return { from: r.from, to: k, x0: r.x0, x1, length }
+    }
+    geoms.forEach((g, k) => {
+      const own: PosRun = { from: k, to: k, x0: g.posX0, x1: g.posX1, length: g.posLen }
+      const prev = runs[runs.length - 1]
+      const p = prev && geoms[prev.to]
+      const same =
+        p &&
+        !p.ovP &&
+        !g.ovP &&
+        // ancoragem escolhida à mão no apoio entre os dois: a barra termina ali
+        !p.ancE.manual &&
+        !g.ancS.manual &&
+        // fundo no mesmo nível: com alturas diferentes a barra reta não passa
+        Math.abs(list[k].section.h - list[prev.to].section.h) < 1e-6 &&
+        !list[k].inclined &&
+        !list[prev.to].inclined &&
+        g.posN > 0 &&
+        p.posN === g.posN &&
+        Math.abs(p.posPhi - g.posPhi) < 1e-9
+      if (same && (prev.length < minBar - 1e-9 || own.length < minBar - 1e-9)) {
+        const both = join(prev, k)
+        if (both.length <= stock + 1e-9) {
+          runs[runs.length - 1] = both
+          return
+        }
+      }
+      runs.push(own)
+    })
+    posPlans.set(beamId, { geoms, runs })
+  }
+
+  const beams: BeamDetailSpan[] = []
+  /** N da positiva contínua, pelo vão em que ela foi gravada */
+  const posOfRun = new Map<string, number>()
+  const pendingRefs: { ref: BeamTopBar; plan: { pos: Map<TopBarGroup, { pos: number }> }; g: TopBarGroup }[] = []
+  for (const bd of [...spansByBeam.values()].flat()) {
+    const reps = levelsPerPlan.get(planOfBeam.get(bd.beamId) ?? '') ?? 1
+    const { bw, h } = bd.section
+    const L = bd.length
+    // numeração por beamId: o mesmo NOME (V1) pode repetir em plantas distintas
+    const group = bd.beamId
+    const el = `Viga ${bd.beamName} vão ${bd.spanIndex + 1}`
+    const leg = legOf(bd)
+    const siblings = spansByBeam.get(bd.beamId)!
+    /** posição deste vão na viga (0 = primeiro) */
+    const k = siblings.indexOf(bd)
+    const plan = topPlans.get(bd.beamId)!
+
+    // ajustes do editor de armaduras (n/φ/passo manuais por posição)
+    const ovOf = (slot: RebarOverride['slot']) => ovFind(bd.beamId, bd.spanIndex, slot)
+    const manualNote = (asCalc: number, n: number, phi: number): string =>
+      n * aPhi(phi) + 1e-12 < asCalc
+        ? 'AJUSTE MANUAL — As efetivo MENOR que o calculado!'
+        : 'ajuste manual do engenheiro'
+
+    const posPlan = posPlans.get(bd.beamId)!
+    const own = posPlan.geoms[k]
+    const { ovP, posPhi, posN, asEfPos } = own
+    const run = posPlan.runs.find((r) => k >= r.from && k <= r.to)!
+    const joined = run.to > run.from
+    /** a barra contínua é gravada no 1º vão; nos outros fica só a referência */
+    const posShared = joined && run.from !== k
+    const ancS = own.ancS
+    const ancE = joined && !posShared ? posPlan.geoms[run.to].ancE : own.ancE
+    const posLen = run.length
+    const posLenAuto = joined ? run.length : own.posLenAuto
+    const shift = plan.x[run.from] - plan.x[k]
+    const posX0 = run.x0 + shift
+    const posX1 = run.x1 + shift
     const spPos = planSplices(
       posLen,
       lbBasic(posPhi),
       lbOf(posPhi, bd.positive.as, asEfPos, false),
       posPhi,
+      stock,
     )
     const posNotes: string[] = []
     const ancTxt = (a: BarEndAnchorage) =>
@@ -409,7 +491,14 @@ export function runDetailing(
     }
     if (ovP?.length && ovP.length > 0) posNotes.push('comprimento de corte ajustado manualmente')
     if (ovP) posNotes.push(manualNote(bd.positive.as, posN, posPhi))
-    const posPos = pushItem(
+    if (joined) {
+      posNotes.push(`barra contínua: vãos ${siblings[run.from].spanIndex + 1} a ${siblings[run.to].spanIndex + 1}`)
+    } else if (posLen < minBar - 1e-9) {
+      posNotes.push(
+        `menor que o mínimo pedido (${String(minBar).replace('.', ',')} m): sem vão vizinho de mesma armadura e altura que caiba no comprimento máximo`,
+      )
+    }
+    const posPos = posShared ? (posOfRun.get(`${bd.beamId}|${run.from}`) ?? 0) : pushItem(
       group,
       bd.beamId,
       posPhi,
@@ -420,13 +509,14 @@ export function runDetailing(
       posNotes.join(' · ') || undefined,
     )
 
+    if (!posShared) posOfRun.set(`${bd.beamId}|${k}`, posPos)
+
     // negativas: UMA armadura por apoio, cortada de cada lado pelo DIAGRAMA
     // REAL daquele vão — x do momento nulo + al + lb,nec (§18.3.2.4); com ≥ 4
     // barras, metade escalona no ponto de 50% do momento. Apoio de EXTREMIDADE:
     // a barra entra só p/ o lado do vão e ANCORA no apoio com gancho. O plano
     // da viga inteira vem de `planTopBars`; aqui cada barra é gravada no vão
     // que guarda o registro, e os outros lados atendidos levam a referência.
-    const plan = topPlans.get(bd.beamId)!
     const x0Span = plan.x[k]
     const negOf = (slot: 'negLeft' | 'negRight'): BeamTopBar | null => {
       const isHome = (g: TopBarGroup) => g.home.span === k && g.home.slot === slot
@@ -451,7 +541,7 @@ export function runDetailing(
       }
       const asEf = nTot * aPhi(g.phi)
       const lbTop = lbTopBasic(bd, g.phi)
-      const sp = planSplices(g.length, lbTop, requiredAnchorage(lbTop, g.asRequired, asEf, g.phi, false), g.phi)
+      const sp = planSplices(g.length, lbTop, requiredAnchorage(lbTop, g.asRequired, asEf, g.phi, false), g.phi, stock)
       const ancStart = g.edgeStart ? edgeTop(siblings[0], 'start', g.phi, g.asRequired, asEf) : undefined
       const ancEnd = g.edgeEnd
         ? edgeTop(siblings[siblings.length - 1], 'end', g.phi, g.asRequired, asEf)
@@ -539,15 +629,17 @@ export function runDetailing(
       const len = manualLen ?? lenAuto
       // comprimento informado: barra centrada no trecho sem negativas
       const hx0 = manualLen === null ? hg.x0 : hg.center - len / 2
+      // emenda construtiva acima do comprimento da peça: 15φ ≥ 20 cm (§9.5.2.2.1)
+      const hs = planSplices(len, 0, 0, hp.phi, stock)
       const hPos = pushItem(
         group,
         bd.beamId,
         hp.phi,
-        hp.n,
-        len,
+        hp.n * hs.pieces,
+        hs.pieces > 1 ? hs.pieceLength : len,
         el,
         reps,
-        ['porta-estribo (armadura de montagem, não entra no cálculo)', hp.ov ? 'ajuste manual do engenheiro' : undefined]
+        ['porta-estribo (armadura de montagem, não entra no cálculo)', hs.pieces > 1 ? `${hs.pieces - 1} emenda(s) de ${Math.round(hs.lap * 100)} cm` : undefined, hp.ov ? 'ajuste manual do engenheiro' : undefined]
           .filter(Boolean)
           .join(' · '),
       )
@@ -649,6 +741,8 @@ export function runDetailing(
         spliceLap: spPos.pieces > 1 ? spPos.lap : undefined,
         x0: posX0,
         x1: posX1,
+        ...(joined ? { continuous: { from: siblings[run.from].spanIndex, to: siblings[run.to].spanIndex } } : {}),
+        ...(posShared ? { shared: true } : {}),
         anchorStart: ancS,
         anchorEnd: ancE,
       },

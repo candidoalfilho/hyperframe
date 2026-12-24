@@ -207,7 +207,7 @@ export function buildBeamDetailDrawing(
     // ---- armadura positiva: 0,08 m acima do fundo, centrada no vão,
     //      ganchos VERTICAIS p/ cima nas pontas extremas da viga ----
     const pos = s.positive
-    if (pos.n > 0) {
+    if (pos.n > 0 && !pos.shared) {
       const legS = pos.legStart ?? 0
       const legE = pos.legEnd ?? 0
       const run = Math.max(pos.length - legS - legE, 0.1)
@@ -228,7 +228,7 @@ export function buildBeamDetailDrawing(
           : ''
       prims.push({
         kind: 'text',
-        x: mid,
+        x: pos.continuous ? (pa + pb) / 2 : mid,
         y: -0.5,
         text: barLabel(pos.n, pos.phi, pos.length, pos.pos) + spliceTxt,
         height: 0.12,

@@ -354,22 +354,30 @@ const KIND_LABEL: Record<ElementRef['kind'], [string, string]> = {
 
 /** painel da seleção múltipla: mover por valor, girar pilares, excluir */
 /**
- * Mudanças de seção/rotação do pilar respeitando o ponto de referência
- * escolhido: com face ou canto, esse ponto fica parado e o centro se desloca.
+ * Mudanças de seção/rotação do pilar respeitando o ponto fixo guardado nele
+ * (cada pilar tem o seu, issue #63): com face ou canto, esse ponto fica parado e o centro se desloca.
  */
 export function useColumnGeomUpdate() {
   const updateColumn = useStore((s) => s.updateColumn)
   const resizeColumn = useStore((s) => s.resizeColumn)
-  const anchor = useStore((s) => s.defaults.columnAnchor ?? 'c')
-  return (id: string, patch: Partial<Pick<Column, 'section' | 'rotationDeg'>>) =>
-    anchor === 'c' ? updateColumn(id, patch) : resizeColumn(id, patch, anchor)
+  const columns = useStore((s) => s.project.columns)
+  return (id: string, patch: Partial<Pick<Column, 'section' | 'rotationDeg'>>) => {
+    const anchor = columns.find((c) => c.id === id)?.fixedPoint ?? 'c'
+    if (anchor === 'c') updateColumn(id, patch)
+    else resizeColumn(id, patch, anchor)
+  }
 }
 
 /** seletor 3×3 do ponto de referência do pilar: centro, meio de face ou canto */
-export function AnchorPicker({ hint }: { hint: string }) {
-  const anchor = useStore((s) => s.defaults.columnAnchor ?? 'c')
-  const setDefaults = useStore((s) => s.setDefaults)
-  const set = (a: ColumnAnchor) => setDefaults({ columnAnchor: a === 'c' ? undefined : a })
+export function AnchorPicker({
+  hint,
+  value: anchor,
+  onChange: set,
+}: {
+  hint: string
+  value: ColumnAnchor
+  onChange: (a: ColumnAnchor) => void
+}) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
       <div

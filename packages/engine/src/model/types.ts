@@ -11,6 +11,8 @@
  * A UI converte para cm / MPa apenas na borda (inputs e labels).
  */
 
+import type { RebarSettings } from './rebarSettings'
+
 export interface Vec2 {
   x: number
   y: number
@@ -94,6 +96,8 @@ export interface Column {
    * 180/270 → idem, invertidos (relevante p/ seções em L)
    */
   rotationDeg: 0 | 90 | 180 | 270
+  /** ponto da seção que fica parado ao mudar a seção ou a rotação (issue #63); ausente = centro */
+  fixedPoint?: DimColumnAnchor
   /** nível da base (normalmente a fundação) */
   baseLevelId: string
   /** nível do topo (normalmente o último pavimento) */
@@ -838,6 +842,8 @@ export interface ProjectSettings {
    * cada uma é dimensionada com os esforços do seu trecho.
    */
   stirrupLayout?: 'uniforme' | 'faixas'
+  /** faixa de bitolas, estribos e comprimento de barra (issue #63); ausente = padrão */
+  rebar?: RebarSettings
   considerSelfWeight: boolean
   /** peso específico do concreto armado, kN/m³ */
   concreteUnitWeight: number

@@ -1,3 +1,4 @@
+import { beamEffectiveDepth } from '../model/rebarSettings'
 import { memberLevelIndex } from '../analysis/types'
 import type { Project } from '../model/types'
 import type {
@@ -134,7 +135,7 @@ export function runBeamService(
     // Branson com a armadura positiva dimensionada
     const design = designByKey.get(key)
     const asProvided = design?.positive.asProvided ?? 0
-    const d = Math.max(h - cover - 0.0063 - 0.008, 0.5 * h)
+    const d = beamEffectiveDepth(h, cover, project.settings.rebar?.beamStirrup)
     const ic = (bw * h ** 3) / 12
     const mr = crackingMoment(bw, h, cp.fctm)
     const iii = crackedInertia(bw, d, asProvided, alphaE)

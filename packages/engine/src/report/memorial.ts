@@ -5,6 +5,7 @@
  * avisos e premissas), gerado com o writer PDF próprio (zero dependências).
  */
 
+import { rebarSettingsText } from '../model/rebarSettings'
 import { wallLoadFromCalc } from '../model/wallLoad'
 import { slabLoadG, slabLoadLength, slabLoadTotal, SLAB_LOAD_SIZE_DEFAULT, slabLoadArea, slabLoadUnit } from '../analysis/slabLoads'
 import type { LatticeNegativeEnd } from '../nbr/nbr6118/latticeSlab'
@@ -108,6 +109,7 @@ export function buildMemorialPdf(
       'Durabilidade',
       `CAA ${st.caa} — cobrimentos: laje ${cmDim(cover.slab)} · viga ${cmDim(cover.beam)} · pilar ${cmDim(cover.column)} cm (tab. 7.2)`,
     ],
+    ...(rebarSettingsText(st) ? [['Armaduras (escolha do projetista)', rebarSettingsText(st)!] as [string, string]] : []),
   ])
 
   // ------------------------------------------------------------ 2. geometria

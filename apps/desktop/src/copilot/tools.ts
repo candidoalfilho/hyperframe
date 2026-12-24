@@ -175,7 +175,7 @@ export const COPILOT_TOOLS: Anthropic.Tool[] = [
   {
     name: 'atualizar_configuracoes',
     description:
-      'Atualiza configurações do projeto (exige aprovação). patch parcial de ProjectSettings — ex.: {"concrete":{"fck":35000}}, {"foundation":{"type":"tubulao"}}, {"soilInteraction":{"enabled":true}}, {"slabMethod":"grelha"} (lajes lisas/contorno qualquer), {"groundBeamKs":20000} (baldrames Winkler, kN/m³). Unidades: kPa, m, kN.',
+      'Atualiza configurações do projeto (exige aprovação). patch parcial de ProjectSettings — ex.: {"concrete":{"fck":35000}}, {"foundation":{"type":"tubulao"}}, {"soilInteraction":{"enabled":true}}, {"slabMethod":"grelha"} (lajes lisas/contorno qualquer), {"groundBeamKs":20000} (baldrames Winkler, kN/m³), {"rebar":{"beams":{"min":0.008,"max":0.0125},"beamStirrup":0.0063,"maxBarLength":8}} (bitolas em m; faixas beams/columns/slabs/foundations). Unidades: kPa, m, kN.',
     input_schema: {
       type: 'object',
       properties: { patch: { type: 'object', additionalProperties: true } },

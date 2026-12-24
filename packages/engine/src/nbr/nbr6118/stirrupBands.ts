@@ -101,6 +101,8 @@ export function envelopeMax(env: { x: number[]; v: number[] } | undefined, x0: n
 }
 
 export interface StirrupBandsInput {
+  /** bitola escolhida no projeto, m; ausente = a menor que dá passo prático */
+  phi?: number
   /** comprimento do vão (eixo a eixo dos apoios), m */
   length: number
   /** distância do início / do fim do vão à face do apoio, m (ausente = 0) */
@@ -204,7 +206,10 @@ export function designStirrupBands(input: StirrupBandsInput): StirrupBandsOutput
 
   // ---- bitola: a menor que dá passo prático na faixa mais solicitada (φt ≤ bw/10)
   const area = (phi: number) => (Math.PI * phi * phi) / 4
-  const allowed = STIRRUP_DIAMETERS.filter((p, i) => i === 0 || p <= bw / 10 + EPS)
+  // bitola escolhida no projeto (issue #63): vale ela, até o limite bw/10 (§18.3.3.2)
+  const usable = STIRRUP_DIAMETERS.filter((p, i) => i === 0 || p <= bw / 10 + EPS)
+  const chosen = input.phi !== undefined ? usable.filter((p) => p <= input.phi! + EPS).slice(-1) : []
+  const allowed = chosen.length > 0 ? chosen : usable
   let phi = allowed[allowed.length - 1]
   for (const p of allowed) {
     if (aswMax <= EPS || (2 * area(p)) / aswMax >= STIRRUP_PRACTICAL_SPACING - EPS) {

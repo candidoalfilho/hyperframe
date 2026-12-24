@@ -1,3 +1,4 @@
+import { phiRangeText } from '../../model/rebarSettings'
 import type { Vec2 } from '../../model/types'
 import { clipHalfPlane, areaCentroid } from '../../geometry/clip'
 import { pointInPolygon } from '../../geometry/geometry'
@@ -37,7 +38,12 @@ export interface ColumnSectionDef {
   ac?: number
   /** menor espessura (limita espaçamento do estribo), m (default min(bw,h)) */
   minDim?: number
+  /** bitola de estribo escolhida no projeto, m (issue #63); ausente = a mínima da norma */
+  stirrupPhi?: number
 }
+
+/** estribo contado do cobrimento ao eixo da barra */
+const stirrupOf = (sec: ColumnSectionDef): number => Math.max(STIRRUP_PHI, sec.stirrupPhi ?? 0)
 
 /** contorno efetivo da seção */
 function outlineOf(sec: ColumnSectionDef): Vec2[] {
@@ -99,7 +105,7 @@ function clearanceOk(pos: Vec2[], phi: number): boolean {
 /** n barras em anel (seção circular) — mínimo 6 (§18.4.2.1) */
 function placeBarsCircle(sec: ColumnSectionDef, n: number, phi: number): Vec2[] | null {
   if (n < 6) return null
-  const rb = sec.bw / 2 - sec.cover - STIRRUP_PHI - phi / 2
+  const rb = sec.bw / 2 - sec.cover - stirrupOf(sec) - phi / 2
   if (rb <= 0.02) return null
   const pos: Vec2[] = []
   for (let k = 0; k < n; k++) {
@@ -116,7 +122,7 @@ function placeBarsCircle(sec: ColumnSectionDef, n: number, phi: number): Vec2[] 
 function placeBarsPolygon(sec: ColumnSectionDef, n: number, phi: number): Vec2[] | null {
   const outline = sec.polygon
   if (!outline || n < outline.length) return null
-  const inset = insetRectilinear(outline, sec.cover + STIRRUP_PHI + phi / 2)
+  const inset = insetRectilinear(outline, sec.cover + stirrupOf(sec) + phi / 2)
   // extensões degeneradas (aba mais fina que 2·(cobrimento+estribo+φ/2))
   for (let i = 0; i < inset.length; i++) {
     const p = inset[i]
@@ -175,8 +181,8 @@ export function placeBars(sec: ColumnSectionDef, n: number, phi: number): Vec2[]
   if (sec.shape === 'circle') return placeBarsCircle(sec, n, phi)
   if (sec.shape === 'L') return placeBarsPolygon(sec, n, phi)
   if (n < 4 || n % 2 !== 0) return null
-  const du = sec.bw / 2 - sec.cover - STIRRUP_PHI - phi / 2
-  const dv = sec.h / 2 - sec.cover - STIRRUP_PHI - phi / 2
+  const du = sec.bw / 2 - sec.cover - stirrupOf(sec) - phi / 2
+  const dv = sec.h / 2 - sec.cover - stirrupOf(sec) - phi / 2
   if (du <= 0.01 || dv <= 0.01) return null
   const corners: Vec2[] = [
     { x: -du, y: -dv },
@@ -450,14 +456,16 @@ const CANDIDATE_NS = [4, 6, 8, 10, 12, 16, 20]
 /**
  * Estribos do pilar para a bitola longitudinal `phiL` (NBR 6118 §18.4.3):
  * φt ≥ max(5 mm; φ/4), na bitola comercial que cobre; passo ≤ min(20 cm;
- * menor dimensão da seção; 12φ para CA-50).
+ * menor dimensão da seção; 12φ para CA-50). A bitola escolhida no projeto vale
+ * quando é maior que a mínima.
  */
 export function columnStirrups(
-  sec: Pick<ColumnSectionDef, 'bw' | 'h' | 'minDim'>,
+  sec: Pick<ColumnSectionDef, 'bw' | 'h' | 'minDim' | 'stirrupPhi'>,
   phiL: number,
 ): { phi: number; spacing: number; spec: string } {
   const phiT = Math.max(0.005, phiL / 4)
-  const phiTmm = phiT <= 0.005 + 1e-9 ? 5 : phiT <= 0.0063 + 1e-9 ? 6.3 : 8
+  const phiMin = phiT <= 0.005 + 1e-9 ? 5 : phiT <= 0.0063 + 1e-9 ? 6.3 : 8
+  const phiTmm = Math.max(phiMin, Math.round((sec.stirrupPhi ?? 0) * 10000) / 10)
   const spacing = Math.min(0.2, sec.minDim ?? Math.min(sec.bw, sec.h), 12 * phiL)
   return {
     phi: phiTmm / 1000,
@@ -473,6 +481,8 @@ export function designColumnSection(
   sec: ColumnSectionDef,
   demands: ColumnDemandPoint[],
   asMinAbs: number,
+  /** bitolas permitidas pelo projeto (issue #63) */
+  phis: readonly number[] = CANDIDATE_PHIS,
 ): ColumnDesignOutput {
   const ac = areaOf(sec)
   const notes: string[] = []
@@ -480,7 +490,7 @@ export function designColumnSection(
   // candidatos ordenados por As
   const candidates: BarArrangement[] = []
   const ns = sec.shape === 'circle' || sec.shape === 'L' ? CANDIDATE_NS_ROUND : CANDIDATE_NS
-  for (const phi of CANDIDATE_PHIS) {
+  for (const phi of phis) {
     for (const n of ns) {
       const positions = placeBars(sec, n, phi)
       if (!positions) continue
@@ -539,11 +549,15 @@ export function designColumnSection(
     }
   }
 
-  const phiL = best?.phi ?? CANDIDATE_PHIS[CANDIDATE_PHIS.length - 1]
+  const phiL = best?.phi ?? phis[phis.length - 1]
   const stirrups = columnStirrups(sec, phiL)
 
   if (!best) {
-    notes.push('Nenhum arranjo até ρ=4% atende — aumente a seção do pilar.')
+    notes.push(
+      phis === CANDIDATE_PHIS
+        ? 'Nenhum arranjo até ρ=4% atende — aumente a seção do pilar.'
+        : `Nenhum arranjo até ρ=4% atende com as bitolas escolhidas (${phiRangeText(phis)}) — amplie a faixa ou aumente a seção do pilar.`,
+    )
     return {
       arrangement: null,
       utilization: bestUtil,

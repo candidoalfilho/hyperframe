@@ -6,6 +6,7 @@
  * este módulo só os apresenta (não recalcula armaduras).
  */
 
+import { beamEffectiveDepth } from '../model/rebarSettings'
 import type { Project } from '../model/types'
 import type { AnalysisResults, BeamSpanDesign, CaseId, FlexureDesign } from '../analysis/types'
 import { memberLevelIndex } from '../analysis/types'
@@ -340,7 +341,7 @@ export function appendDetailedMemorial(
       const spans = results.beamDesign
         .filter((b) => b.beamId === beam.id)
         .sort((a, b) => a.spanIndex - b.spanIndex)
-      for (const sp of spans) beamSpanMemo(L, sp, results, { cover: cover.beam, fyd: fydV, cp })
+      for (const sp of spans) beamSpanMemo(L, sp, results, { cover: cover.beam, stirrup: project.settings.rebar?.beamStirrup, fyd: fydV, cp })
       L.vspace(6)
     }
   }
@@ -746,9 +747,7 @@ export function stirrupBandsAlong(
   return out.sort((a, b) => a.x0 - b.x0)
 }
 
-/** altura útil usada no dimensionamento das vigas: estribo φ6,3 e meia barra φ16 */
-export const beamEffectiveDepth = (h: number, cover: number): number =>
-  Math.max(h - cover - 0.0063 - 0.008, 0.5 * h)
+export { beamEffectiveDepth }
 
 /** As = Md / (fyd·z), z = d − 0,4x — a conta escrita no memorial (§17.2.2, seção retangular) */
 export const flexureAs = (md: number, xd: number, d: number, fyd: number): number =>
@@ -759,10 +758,10 @@ function beamSpanMemo(
   L: Layout,
   sp: BeamSpanDesign,
   results: AnalysisResults,
-  ctx: { cover: number; fyd: number; cp: ReturnType<typeof concreteProps> },
+  ctx: { cover: number; stirrup?: number; fyd: number; cp: ReturnType<typeof concreteProps> },
 ): void {
   const { bw, h } = sp.section
-  const d = beamEffectiveDepth(h, ctx.cover)
+  const d = beamEffectiveDepth(h, ctx.cover, ctx.stirrup)
   const { cp } = ctx
   L.ensure(90) // o título do vão não fica órfão no pé da página
   L.para(

@@ -111,6 +111,8 @@ export function trussLinearMass(l: LatticeParams): number {
 // ---------------------------------------------------------------------------
 
 export interface LatticeDesignInput {
+  /** bitolas das negativas permitidas pelo projeto, m (issue #63) */
+  barPhis?: readonly number[]
   lattice: LatticeParams
   /** capa, m */
   topping: number
@@ -478,13 +480,13 @@ export function designLatticeSlab(inp: LatticeDesignInput): LatticeDesignOutput 
     }
     asSupportPerM = Math.max(flexSup.as / spacing, 0.67 * rhoMin(inp.fck / 1000) * h)
     const deficit = asSupportPerM - meshEq50
-    supportPick = deficit > 1e-9 ? pickSlabBarsDetail(deficit, h) : null
+    supportPick = deficit > 1e-9 ? pickSlabBarsDetail(deficit, h, inp.barPhis) : null
     supportSpec = supportPick ? `${mesh.name} + ${supportPick.spec}` : mesh.name
   }
   // apoios simples com laje vizinha: negativa construtiva (tab. 19.1: 0,67·ρmin)
   const asNegConstructivePerM = 0.67 * rhoMin(inp.fck / 1000) * h
   const constrDeficit = asNegConstructivePerM - meshEq50
-  const constrPick = constrDeficit > 1e-9 ? pickSlabBarsDetail(constrDeficit, h) : null
+  const constrPick = constrDeficit > 1e-9 ? pickSlabBarsDetail(constrDeficit, h, inp.barPhis) : null
   const negConstructiveSpec = constrPick ? `${mesh.name} + ${constrPick.spec}` : mesh.name
 
   // --------------------------------------------------------- cisalhamento

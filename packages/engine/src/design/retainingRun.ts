@@ -1,3 +1,4 @@
+import { maxBarLengthOf } from '../model/rebarSettings'
 import type { Project, RetainingWall, Vec2 } from '../model/types'
 import type { RetainingBar, RetainingWallResult } from '../analysis/types'
 import { RETAINING_DEFAULTS } from '../model/presets'
@@ -176,6 +177,8 @@ export function retainingWallBars(
   wall: RetainingWall,
   inp: RetainingWallInput,
   out: RetainingWallOutput,
+  /** comprimento máximo da peça, m */
+  stock?: number,
 ): { bars: RetainingBar[]; anchorage: RetainingWallResult['anchorage'] } {
   const c = inp.cover
   const segs: number[] = []
@@ -223,7 +226,7 @@ export function retainingWallBars(
     let piece = 0
     let lap = 0
     for (const L of segs) {
-      const sp = planSplices(Math.max(L - 2 * c, 0.1), lb, lbNec, mesh.phi)
+      const sp = planSplices(Math.max(L - 2 * c, 0.1), lb, lbNec, mesh.phi, stock)
       n += count * sp.pieces
       piece = Math.max(piece, sp.pieceLength)
       lap = Math.max(lap, sp.lap)
@@ -304,7 +307,7 @@ export function retainingWallBars(
     let piece = 0
     let lap = 0
     for (const L of segs) {
-      const sp = planSplices(Math.max(L - 2 * c, 0.1), lb, 0.5 * lb, phi)
+      const sp = planSplices(Math.max(L - 2 * c, 0.1), lb, 0.5 * lb, phi, stock)
       n += 2 * perFace * sp.pieces
       piece = Math.max(piece, sp.pieceLength)
       lap = Math.max(lap, sp.lap)
@@ -318,7 +321,7 @@ export function retainingWallBars(
 export function designRetainingWallOf(project: Project, wall: RetainingWall): RetainingWallResult {
   const input = retainingWallInput(project, wall)
   const design = designRetainingWall(input)
-  const { bars, anchorage } = retainingWallBars(wall, input, design)
+  const { bars, anchorage } = retainingWallBars(wall, input, design, maxBarLengthOf(project.settings))
   const length = retainingWallLength(wall)
   const keyArea = input.key ? input.key.depth * input.key.width : 0
   const notes = [...design.notes]

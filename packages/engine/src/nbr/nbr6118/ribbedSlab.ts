@@ -132,6 +132,8 @@ export function ribbedSelfWeight(h: number, r: RibbedParams, gammaC: number): nu
 // ---------------------------------------------------------------------------
 
 export interface RibbedDesignInput {
+  /** bitolas permitidas pelo projeto, m (issue #63) */
+  barPhis?: readonly number[]
   a: SlabStripInput
   b: SlabStripInput
   /** altura total, m */
@@ -207,10 +209,13 @@ const SUPPORT_M: Record<EdgeCondition, number> = { 0: Infinity, 1: 8, 2: 12 }
 /** coeficiente do cortante máximo: V = c·w·L */
 const SHEAR_C: Record<EdgeCondition, number> = { 0: 0.5, 1: 0.625, 2: 0.5 }
 
+/** nenhuma combinação de barras coube na nervura */
+export const RIB_BARS_NONE = 'aumentar h/bw'
+
 /** barras por nervura: 1–3 barras da série comercial */
-export function pickRibBars(as: number, bw: number): { spec: string; asProv: number } {
+export function pickRibBars(as: number, bw: number, phis: readonly number[] = BAR_DIAMETERS): { spec: string; asProv: number } {
   if (as < 1e-9) return { spec: '—', asProv: 0 }
-  for (const phi of BAR_DIAMETERS) {
+  for (const phi of phis) {
     if (phi < 0.008) continue
     const aPhi = (Math.PI * phi * phi) / 4
     for (let n = 1; n <= 3; n++) {
@@ -226,7 +231,7 @@ export function pickRibBars(as: number, bw: number): { spec: string; asProv: num
       }
     }
   }
-  return { spec: 'aumentar h/bw', asProv: as }
+  return { spec: RIB_BARS_NONE, asProv: as }
 }
 
 /** VRd1 sem armadura transversal — NBR 6118 §19.4.1 (laje), kN */
@@ -314,7 +319,7 @@ export function designRibbedSlab(inp: RibbedDesignInput): RibbedDesignOutput {
     const xNeutral = flexSpan.xd * d
     const flangeOk = 0.8 * xNeutral <= r.topping + 1e-9 || mRibSpan < 1e-9
     const asRib = Math.max(flexSpan.as, asRibMin)
-    const bars = pickRibBars(asRib, r.ribWidth)
+    const bars = pickRibBars(asRib, r.ribWidth, inp.barPhis)
 
     // negativo: compressão na nervura (bw) — armadura por metro na face superior
     let asSupportPerM = 0
@@ -365,7 +370,7 @@ export function designRibbedSlab(inp: RibbedDesignInput): RibbedDesignOutput {
       asRibMin,
       ribBars: bars.spec,
       asSupportPerM,
-      supportSpec: mRibSupport > 0 ? pickSlabBars(asSupportPerM, h) : '—',
+      supportSpec: mRibSupport > 0 ? pickSlabBars(asSupportPerM, h, inp.barPhis) : '—',
       vRib,
       vrd1,
       shearOk,

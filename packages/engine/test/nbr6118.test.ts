@@ -186,7 +186,7 @@ describe('pickBars', () => {
   })
 
   it('As ≤ 0 → sem barras', () => {
-    expect(pickBars(0, 0.2, 0.03)).toEqual({ spec: '—', asProvided: 0, n: 0, phi: 0 })
+    expect(pickBars(0, 0.2, 0.03)).toEqual({ spec: '—', asProvided: 0, n: 0, phi: 0, fits: true })
     expect(pickBars(-1e-4, 0.2, 0.03).spec).toBe('—')
   })
 })
