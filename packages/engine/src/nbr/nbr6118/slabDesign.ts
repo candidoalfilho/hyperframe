@@ -18,6 +18,15 @@ export interface SlabStripInput {
   span: number
   /** bordas engastadas no apoio da faixa (0=biapoiada, 1=um engaste, 2=dois) */
   fixedEnds: EdgeCondition
+  /**
+   * 'vao' (padrão): apoio nas duas pontas · 'balanco': apoio numa ponta só ·
+   * 'livre': sem apoio nesta direção (não carrega; armadura de distribuição)
+   */
+  support?: 'vao' | 'balanco' | 'livre'
+  /** cargas concentradas no balanço: momento característico no apoio, kN·m/m */
+  mConc?: number
+  /** idem, p/ a flecha da ponta: Σ P·x²·(3L − x)/6 quase-permanente, kN·m³/m */
+  dConc?: number
 }
 
 export interface SlabDesignInput {
@@ -41,6 +50,8 @@ export interface SlabDesignInput {
 export interface SlabDirectionResult {
   span: number
   fixedEnds: EdgeCondition
+  /** ausente = vão com apoio nas duas pontas */
+  support?: 'balanco' | 'livre'
   /** quinhão de carga da direção (característico), kN/m² */
   w: number
   mSpanD: number // kN·m/m (de cálculo, 1,4·(g+q) rateado)
@@ -58,9 +69,11 @@ export interface SlabDesignOutput {
   dirA: SlabDirectionResult
   dirB: SlabDirectionResult
   oneWay: boolean
+  /** trabalha predominantemente em balanço: γn da tab. 13.2 já nos momentos */
+  cantilever?: { length: number; gammaN: number }
   /** flecha total estimada (imediata×(1+αf)) na combinação QP, m */
   deflection: number
-  deflectionLimit: number // lx/250
+  deflectionLimit: number // lx/250 (balanço: 2·L/250, tab. 13.3)
   deflectionOk: boolean
   minThicknessOk: boolean
   notes: string[]
@@ -72,6 +85,17 @@ const DEFLECTION_COEF: Record<EdgeCondition, number> = { 0: 5, 1: 384 / 185, 2: 
 const SPAN_M: Record<EdgeCondition, number> = { 0: 8, 1: 128 / 9, 2: 24 }
 /** divisor do momento de engaste: X = w·l²/n */
 const SUPPORT_M: Record<EdgeCondition, number> = { 0: Infinity, 1: 8, 2: 12 }
+
+/** espessura mínima da laje maciça em balanço, m (§13.2.4.1) */
+export const CANTILEVER_MIN_THICKNESS = 0.1
+
+/**
+ * Coeficiente adicional γn das lajes em balanço (NBR 6118 §13.2.4.1, tab. 13.2):
+ * γn = 1,95 − 0,05·h (h em cm) p/ h < 19 cm. Majora os esforços finais de cálculo.
+ */
+export function cantileverGammaN(h: number): number {
+  return Math.max(1, 1.95 - 0.05 * h * 100)
+}
 
 /** escolha de malha: menor φ com espaçamento dentro de [7,5 cm; min(2h, 20 cm)] */
 export function pickSlabBarsDetail(
@@ -120,6 +144,33 @@ function rhoMin(fck: number): number {
   return 0.00208
 }
 
+/** flexibilidade da faixa sob carga uniforme (×384·EI/w); ∞ = sem apoio */
+function stripFlex(s: SlabStripInput): number {
+  const sup = s.support ?? 'vao'
+  if (sup === 'livre') return Infinity
+  return (sup === 'balanco' ? 48 : DEFLECTION_COEF[s.fixedEnds]) * s.span ** 4
+}
+
+/**
+ * Direção principal de uma laje com borda livre. Vão contra balanço: o
+ * balanço só governa se tiver continuidade no apoio (fixedEnds = 1) e o outro
+ * vão passar do dobro dele. Dois balanços (canto): o que tem continuidade e,
+ * no empate, o menor.
+ */
+function pickPrimary(a: SlabStripInput, b: SlabStripInput): 'a' | 'b' {
+  const sa = a.support ?? 'vao'
+  const sb = b.support ?? 'vao'
+  if (sa === 'livre' || sb === 'livre') return sa === 'livre' ? 'b' : 'a'
+  if (sa === sb) {
+    if (sa === 'balanco' && a.fixedEnds !== b.fixedEnds) return a.fixedEnds > b.fixedEnds ? 'a' : 'b'
+    return a.span <= b.span ? 'a' : 'b'
+  }
+  const cant = sa === 'balanco' ? a : b
+  const span = sa === 'balanco' ? b : a
+  const cantGoverns = cant.fixedEnds > 0 && span.span > 2 * cant.span
+  return (cantGoverns ? cant : span) === a ? 'a' : 'b'
+}
+
 export function designSlab(inp: SlabDesignInput): SlabDesignOutput {
   const notes: string[] = []
   const h = inp.thickness
@@ -128,12 +179,31 @@ export function designSlab(inp: SlabDesignInput): SlabDesignOutput {
   const la = inp.a.span
   const lb = inp.b.span
   const lx = Math.min(la, lb)
-  const oneWay = Math.max(la, lb) / Math.max(lx, 1e-6) > 2
+  const supA = inp.a.support ?? 'vao'
+  const supB = inp.b.support ?? 'vao'
+  const allSpans = supA === 'vao' && supB === 'vao'
+  /** direção que equilibra a carga inteira quando há borda livre */
+  const primary: 'a' | 'b' = pickPrimary(inp.a, inp.b)
+  const oneWay = allSpans
+    ? Math.max(la, lb) / Math.max(lx, 1e-6) > 2
+    : (primary === 'a' ? supB : supA) === 'livre'
+  const cantilever = (primary === 'a' ? supA : supB) === 'balanco'
+  const gammaN = cantilever ? cantileverGammaN(h) : 1
 
   // distribuição de Marcus (flechas compatíveis) — característica
   let wa: number
   let wb: number
-  if (oneWay) {
+  if (!allSpans) {
+    // borda livre: a direção principal leva TODA a carga (solução de equilíbrio,
+    // a favor da segurança) e a outra, se tiver apoio, ainda recebe o quinhão
+    // da compatibilidade de flechas — a armadura cobre os dois mecanismos
+    const da = stripFlex(inp.a)
+    const db = stripFlex(inp.b)
+    const share = (own: number, oth: number) =>
+      Number.isFinite(own) ? (Number.isFinite(oth) ? (wk * oth) / (own + oth) : wk) : 0
+    wa = primary === 'a' ? wk : share(da, db)
+    wb = primary === 'b' ? wk : share(db, da)
+  } else if (oneWay) {
     if (la <= lb) {
       wa = wk
       wb = 0
@@ -158,6 +228,32 @@ export function designSlab(inp: SlabDesignInput): SlabDesignOutput {
     w: number,
     otherAsSpan: number,
   ): SlabDirectionResult => {
+    const support = strip.support ?? 'vao'
+    if (support !== 'vao') {
+      const isCant = support === 'balanco'
+      // balanço: M = γn·γf·(w·L²/2 + cargas concentradas), tração em CIMA
+      const m = isCant ? gammaN * gammaF * ((w * strip.span ** 2) / 2 + (strip.mConc ?? 0)) : 0
+      const flex = designBeamFlexure({ md: m, bw: 1, h, d: dPos, fcd: inp.fcd, fyd: inp.fyd, fck: inp.fck })
+      const asSup = m > 0 ? Math.max(flex.as, asMinSupport) : 0
+      const other = primary === 'a' ? inp.a : inp.b
+      // em baixo só a mínima; sem apoio na direção, a de distribuição
+      const asBottom = Math.max(asMinSpan, otherAsSpan * 0.2, 0.9e-4, 0.5 * rhoMin(inp.fck) * h)
+      return {
+        span: strip.span,
+        fixedEnds: isCant ? 1 : 0,
+        support,
+        w,
+        mSpanD: 0,
+        mSupportD: m,
+        asSpan: other === strip && isCant ? asMinSpan : asBottom,
+        asSpanMin: asMinSpan,
+        asSupport: asSup,
+        spanSpec: pickSlabBars(other === strip && isCant ? asMinSpan : asBottom, h),
+        supportSpec: m > 0 ? pickSlabBars(asSup, h) : '—',
+        ok: flex.ok,
+        note: flex.note,
+      }
+    }
     const wd = gammaF * w
     const mSpanD = strip.span > 0 ? (wd * strip.span ** 2) / SPAN_M[strip.fixedEnds] : 0
     const mSupportD =
@@ -210,18 +306,24 @@ export function designSlab(inp: SlabDesignInput): SlabDesignOutput {
   let dirB = designDir(inp.b, wb, dirA.asSpan)
   dirA = designDir(inp.a, wa, dirB.asSpan)
 
-  // flecha: faixa governante (a que carrega mais na direção do menor vão)
+  // flecha: faixa governante (a que carrega mais na direção do menor vão;
+  // com borda livre, a direção principal)
   const wQp = inp.g + inp.psi2 * inp.q
   const ratio = wk > 1e-9 ? wQp / wk : 0
-  const govern = dirA.span <= dirB.span ? { strip: inp.a, w: wa } : { strip: inp.b, w: wb }
+  const governA = allSpans ? dirA.span <= dirB.span : primary === 'a'
+  const govern = governA ? { strip: inp.a, w: wa } : { strip: inp.b, w: wb }
   const iC = h ** 3 / 12 // por metro
-  const coef = DEFLECTION_COEF[govern.strip.fixedEnds]
+  // balanço: w·L⁴/(8·EI) = 48·w·L⁴/(384·EI)
+  const coef = cantilever ? 48 : DEFLECTION_COEF[govern.strip.fixedEnds]
   const deltaElastic =
-    (coef * (govern.w * ratio) * govern.strip.span ** 4) / (384 * inp.ecs * iC)
+    (coef * (govern.w * ratio) * govern.strip.span ** 4) / (384 * inp.ecs * iC) +
+    (cantilever ? (govern.strip.dConc ?? 0) / (inp.ecs * iC) : 0)
   // fissuração (Branson) na faixa: Ma em serviço QP
   const maQp =
     govern.strip.span > 0
-      ? ((govern.w * ratio) * govern.strip.span ** 2) / SPAN_M[govern.strip.fixedEnds]
+      ? cantilever
+        ? (govern.w * ratio * govern.strip.span ** 2) / 2 + (govern.strip.mConc ?? 0)
+        : ((govern.w * ratio) * govern.strip.span ** 2) / SPAN_M[govern.strip.fixedEnds]
       : 0
   const mr = 0.25 * inp.fctm * 1 * h * h // α=1,5 · fct · W0, W0 = h²/6 (b=1)
   let ieqRatio = 1
@@ -234,15 +336,28 @@ export function designSlab(inp: SlabDesignInput): SlabDesignOutput {
   }
   const alphaF = 1.32 // ξ(∞)=2, ξ(1 mês)=0,68, ρ′=0
   const deflection = deltaElastic * ieqRatio * (1 + alphaF)
-  const deflectionLimit = lx / 250
+  // tab. 13.3: no balanço, o vão equivalente é o dobro do comprimento
+  const deflectionLimit = allSpans
+    ? lx / 250
+    : (cantilever ? 2 * govern.strip.span : govern.strip.span) / 250
 
-  const minThicknessOk = h >= 0.08 // NBR 13.2.4.1: piso ≥ 8 cm (não em balanço)
-  if (!minThicknessOk) notes.push('Espessura < 8 cm — mínimo da NBR 6118 §13.2.4.1 p/ laje de piso.')
+  // §13.2.4.1: piso ≥ 8 cm (não em balanço); em balanço ≥ 10 cm
+  const minThicknessOk = h >= (cantilever ? CANTILEVER_MIN_THICKNESS : 0.08) - 1e-9
+  if (cantilever) {
+    const c = governA ? dirA : dirB
+    const n2 = (v: number) => v.toFixed(2).replace('.', ',')
+    notes.push(
+      `Laje em BALANÇO (L = ${n2(c.span)} m): Md = γn·1,4·(p·L²/2${(govern.strip.mConc ?? 0) > 1e-9 ? ' + cargas concentradas' : ''}) = ${n2(c.mSupportD)} kN·m/m, tração em cima, com γn = ${n2(gammaN)} (§13.2.4.1, tab. 13.2).`,
+    )
+    if (!minThicknessOk)
+      notes.push('Espessura < 10 cm — mínimo da NBR 6118 §13.2.4.1 p/ laje maciça em balanço.')
+  } else if (!minThicknessOk) notes.push('Espessura < 8 cm — mínimo da NBR 6118 §13.2.4.1 p/ laje de piso.')
 
   return {
     dirA,
     dirB,
     oneWay,
+    ...(cantilever ? { cantilever: { length: govern.strip.span, gammaN } } : {}),
     deflection,
     deflectionLimit,
     deflectionOk: deflection <= deflectionLimit,

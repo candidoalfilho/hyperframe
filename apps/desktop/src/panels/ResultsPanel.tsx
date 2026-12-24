@@ -141,7 +141,17 @@ function slabNegatives(d: SlabDesignOutput): string {
 function slabSupports(d: SlabDesignOutput): string {
   const a = d.dirA.fixedEnds
   const b = d.dirB.fixedEnds
+  if (d.dirA.support || d.dirB.support) {
+    const txt = (r: SlabDesignOutput['dirA']) =>
+      r.support === 'balanco' ? 'balanço' : r.support === 'livre' ? 'livre' : String(r.fixedEnds)
+    return `A: ${txt(d.dirA)} · B: ${txt(d.dirB)}`
+  }
   return `A: ${a} ${a === 1 ? 'engaste' : 'engastes'} · B: ${b}`
+}
+
+/** Md da faixa: no vão ou, em balanço, no apoio (negativo) */
+function slabMoment(r: SlabDesignOutput['dirA']): string {
+  return r.support === 'balanco' ? `−${fmt(r.mSupportD, 1)} (apoio)` : fmt(r.mSpanD, 1)
 }
 
 /** agrupa vãos por viga, em ordem natural (V1, V2, … V10) */
@@ -987,7 +997,7 @@ function LajesTab({ results }: { results: AnalysisResults }) {
                   <>
                     <td>{slabSupports(d)}</td>
                     <td>
-                      {fmt(d.dirA.mSpanD, 1)} / {fmt(d.dirB.mSpanD, 1)}
+                      {slabMoment(d.dirA)} / {slabMoment(d.dirB)}
                     </td>
                     <td>
                       {fmt(cm2(d.dirA.asSpan), 2)} / {fmt(cm2(d.dirB.asSpan), 2)}
@@ -1083,7 +1093,7 @@ function LajesTab({ results }: { results: AnalysisResults }) {
                       </>
                     ) : (
                       <td colSpan={7} className="faint">
-                        manual — laje não retangular
+                        manual — {s.notes.join(' · ') || 'laje não retangular'}
                       </td>
                     )}
                     <td>

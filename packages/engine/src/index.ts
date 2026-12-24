@@ -309,6 +309,7 @@ export {
 } from './nbr/nbr6118/columnDesign'
 export {
   designSlab,
+  cantileverGammaN,
   pickSlabBars,
   type SlabDesignInput,
   type SlabDesignOutput,
@@ -383,6 +384,13 @@ export {
   simplifyPolygon,
   simplifyPolygonMap,
 } from './geometry/slabEdges'
+export {
+  slabScheme,
+  supportedSlabEdges,
+  type SlabCantilever,
+  type SlabScheme,
+  type StripSupport,
+} from './geometry/slabSupport'
 export { latticeSection } from './nbr/nbr6118/ribbedSlab'
 export { oneWayTributaryAreas } from './geometry/slabEdges'
 export { checkPunching, type PunchingInput, type PunchingOutput } from './nbr/nbr6118/punching'

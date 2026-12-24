@@ -9,7 +9,13 @@ import type {
 import { dist, pointInPolygon, projectOnSegment, TOL } from '../geometry/geometry'
 import { concreteProps, coverFor, fyd as fydOf } from '../nbr/nbr6118/materials'
 import { basicAnchorage, fbd } from '../nbr/nbr6118/anchorage'
-import { designSlab, pickSlabBars, type EdgeCondition } from '../nbr/nbr6118/slabDesign'
+import {
+  CANTILEVER_MIN_THICKNESS,
+  cantileverGammaN,
+  designSlab,
+  pickSlabBars,
+  type EdgeCondition,
+} from '../nbr/nbr6118/slabDesign'
 import { checkFloorVibration, fcritForUse } from '../nbr/nbr6118/vibration'
 import { designBeamFlexure } from '../nbr/nbr6118/beamDesign'
 import { designRibbedSlab, ribbedSelfWeight } from '../nbr/nbr6118/ribbedSlab'
@@ -32,6 +38,13 @@ import {
 import { columnHalfExtents } from '../model/columnSection'
 import { polygonArea } from '../geometry/geometry'
 import { edgeContinuous, isRectangular, oneWaySpanStats, simplifyPolygon } from '../geometry/slabEdges'
+import {
+  restrainingSlabs,
+  slabScheme,
+  supportedSlabEdges,
+  unsupportedRibEnds,
+  type SlabCantilever,
+} from '../geometry/slabSupport'
 import { slabSelfWeight } from '../analysis/slabWeight'
 import { designLatticeSlab } from '../nbr/nbr6118/latticeSlab'
 import { crackLimit } from '../nbr/nbr6118/cracking'
@@ -58,30 +71,6 @@ function slabPressures(
     extras.g
   const q = slab.liveLoad * netFactor + extras.q
   return { g, q }
-}
-
-/** bordas da laje com viga ou parede estrutural (amostras da borda sobre o eixo) */
-function supportedEdgesOf(plan: FloorPlan, polygon: Vec2[]): number[] {
-  const nearPath = (p: Vec2, path: Vec2[]): boolean => {
-    for (let i = 0; i + 1 < path.length; i++) {
-      if (projectOnSegment(p, path[i], path[i + 1]).d <= TOL * 3) return true
-    }
-    return false
-  }
-  const near = (p: Vec2): boolean =>
-    plan.beams.some((b) => nearPath(p, b.path)) ||
-    (plan.masonryWalls ?? []).some((w) => nearPath(p, w.path))
-  const out: number[] = []
-  const n = polygon.length
-  for (let e = 0; e < n; e++) {
-    const a = polygon[e]
-    const b = polygon[(e + 1) % n]
-    const hits = [0.25, 0.5, 0.75].filter((t) =>
-      near({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }),
-    )
-    if (hits.length >= 2) out.push(e)
-  }
-  return out
 }
 
 const fmtN = (v: number, d = 1) => v.toFixed(d).replace('.', ',')
@@ -142,7 +131,7 @@ function twoWayConcentrated(
     const eff = slabConcentratedEffects({
       polygon,
       holes: slabOpeningPolygons(plan, slab),
-      supportedEdges: supportedEdgesOf(plan, polygon),
+      supportedEdges: supportedSlabEdges(plan, polygon),
       thickness: slab.thickness,
       g,
       q,
@@ -162,6 +151,73 @@ function twoWayConcentrated(
     notes.push('Cargas concentradas: a laje não tem borda apoiada — efeito local NÃO verificado.')
   }
   return base
+}
+
+/**
+ * Cargas concentradas numa laje em BALANÇO: momento no apoio e flecha da ponta
+ * por metro de largura. Cada carga a uma distância x do apoio se espalha na
+ * largura b = extensão dela ao longo do apoio + 1,5·x (Leonhardt/Heft 240),
+ * limitada à laje; as parcelas das cargas são somadas (a favor da segurança).
+ */
+function cantileverConcentrated(
+  plan: FloorPlan,
+  c: { a: Vec2; b: Vec2; length: number },
+  samples: SlabLoadSample[],
+  psi2: number,
+): { m: number; d: number } {
+  const l = dist(c.a, c.b)
+  const ux = (c.b.x - c.a.x) / l
+  const uy = (c.b.y - c.a.y) / l
+  const by = new Map<string, SlabLoadSample[]>()
+  for (const s of samples) by.set(s.loadId, [...(by.get(s.loadId) ?? []), s])
+  let m = 0
+  let d = 0
+  for (const [id, list] of by) {
+    const load = plan.slabLoads?.find((x) => x.id === id)
+    const size = load?.kind === 'point' ? load.size ?? SLAB_LOAD_SIZE_DEFAULT : null
+    // projeção do lado da área carregada na direção do apoio
+    const half = size ? (Math.abs(ux) * size.bx + Math.abs(uy) * size.by) / 2 : 0
+    let t0 = Infinity
+    let t1 = -Infinity
+    let mTot = 0
+    let dTot = 0
+    let pTot = 0
+    for (const s of list) {
+      const t = (s.pos.x - c.a.x) * ux + (s.pos.y - c.a.y) * uy
+      const x = Math.min(Math.abs((s.pos.x - c.a.x) * uy - (s.pos.y - c.a.y) * ux), c.length)
+      const p = s.g + s.q
+      t0 = Math.min(t0, t - half)
+      t1 = Math.max(t1, t + half)
+      pTot += p
+      mTot += p * x
+      dTot += ((s.g + psi2 * s.q) * x * x * (3 * c.length - x)) / 6
+    }
+    if (pTot < 1e-9) continue
+    const spread = (0.75 * mTot) / pTot
+    const width = Math.max(0.1, Math.min(l, t1 + spread) - Math.max(0, t0 - spread))
+    m += mTot / width
+    d += dTot / width
+  }
+  return { m, d }
+}
+
+/** avisos do balanço que não dependem do método de cálculo */
+function cantileverNotes(plan: FloorPlan, slab: Slab, c: SlabCantilever, md: number): string[] {
+  const out: string[] = []
+  if (!c.continuous) {
+    out.push(
+      `Balanço SEM laje do outro lado do apoio: o momento de ${fmtN(md, 2)} kN·m/m vai para a viga como TORÇÃO de equilíbrio, que o pórtico não recebe — verificar a viga à torção (§17.5) ou dar continuidade à laje.`,
+    )
+  } else {
+    const soft = plan.slabs.filter(
+      (s) => s.id !== slab.id && s.ribbed && edgeContinuous(c.a, c.b, [s]),
+    )
+    if (soft.length > 0)
+      out.push(
+        `A negativa do balanço ancora na laje ${soft.map((s) => s.name).join(', ')} (${soft[0].ribbed!.lattice ? 'treliçada' : 'nervurada'}): prever faixa maciça junto ao apoio p/ a compressão embaixo — verificação manual.`,
+      )
+  }
+  return out
 }
 
 /** punção sob as cargas PONTUAIS de laje maciça (§19.5, contornos C e C′) */
@@ -379,7 +435,9 @@ export function runSlabDesign(
         : null
 
     for (const slab of plan.slabs) {
-      const rect = isRectangular(slab.polygon)
+      const scheme = slabScheme(plan, slab)
+      const rect = scheme.rectangular
+      const restraining = restrainingSlabs(plan, slab)
       const extras = slabExtraLoads(plan, slab)
       const notes: string[] = []
       const samples = slabAsg?.bySlab.get(slab.id) ?? []
@@ -444,9 +502,37 @@ export function runSlabDesign(
           out.push(item)
           continue
         }
-        notes.push('Grelha indisponível p/ esta laje (sem apoios) — caindo p/ Marcus.')
+        notes.push(
+          scheme.cantilever?.pure
+            ? 'Laje em balanço calculada como faixa engastada no apoio (a grelha isolada, com a borda rotulada, não a equilibra).'
+            : 'Grelha indisponível p/ esta laje (sem apoios) — caindo p/ Marcus.',
+        )
       }
       if (openNote) notes.push(openNote)
+
+      /** laje que o método não sabe calcular: sem números, com o motivo */
+      const undesigned = (why: string) =>
+        out.push({
+          slabId: slab.id,
+          name: slab.name,
+          levelName: level.name,
+          spanA: rect ? dist(scheme.polygon[0], scheme.polygon[1]) : 0,
+          spanB: rect ? dist(scheme.polygon[1], scheme.polygon[2]) : 0,
+          thickness: slab.thickness,
+          rectangular: rect,
+          kind,
+          design: null,
+          ribbedDesign: null,
+          gridDesign: null,
+          status: 'atencao',
+          notes: [...notes, why],
+        })
+      if (scheme.supported.length === 0) {
+        undesigned(
+          'Laje sem viga ou parede em nenhuma borda — NÃO dimensionada. Lance os apoios ou, se ela apoia direto nos pilares, use o método da grelha.',
+        )
+        continue
+      }
 
       const others = plan.slabs.filter((s) => s.id !== slab.id)
       // contorno sem vértices colineares (nó de viga em "T" na borda): 4 cantos
@@ -459,6 +545,22 @@ export function runSlabDesign(
         slab.ribbed && slab.ribbed.dirs !== 'xy'
           ? (slab.ribbed.dirs === 'x') === edge0AlongX
           : undefined
+
+      // nervuras e vigotas são calculadas de apoio a apoio: com ponta sem apoio
+      // (beiral, balanço) o cálculo de biapoiada seria contra a segurança
+      if (slab.ribbed) {
+        const twoWay = slab.ribbed.dirs === 'xy'
+        const free = twoWay
+          ? rect && (scheme.a !== 'vao' || scheme.b !== 'vao')
+          : unsupportedRibEnds(scheme, slab.ribbed.dirs === 'y' ? 'y' : 'x') > 0.1
+        if (free) {
+          const what = slab.ribbed.lattice ? 'vigotas' : 'nervuras'
+          undesigned(
+            `Há ${what} com ponta em borda SEM viga (balanço ou borda livre) — laje NÃO dimensionada: o cálculo de ${what} é de apoio a apoio. Em beiral, use laje maciça (calculada em balanço) ou dimensione à parte, com a armadura principal em cima.`,
+          )
+          continue
+        }
+      }
 
       // ------------------- TRELIÇADA: por vigota, em painel de qualquer forma
       if (slab.ribbed?.lattice) {
@@ -476,8 +578,9 @@ export function runSlabDesign(
           const endEdges: [number, number] = alongA ? [3, 1] : [0, 2]
           neighborStart = edgeContinuous(p[endEdges[0]], p[(endEdges[0] + 1) % 4], others)
           neighborEnd = edgeContinuous(p[endEdges[1]], p[(endEdges[1] + 1) % 4], others)
-          fixedStart = !!lat.continuous && neighborStart
-          fixedEnd = !!lat.continuous && neighborEnd
+          const holds = (e: number) => edgeContinuous(p[e], p[(e + 1) % 4], restraining(p[e], p[(e + 1) % 4]))
+          fixedStart = !!lat.continuous && neighborStart && holds(endEdges[0])
+          fixedEnd = !!lat.continuous && neighborEnd && holds(endEdges[1])
         } else {
           notes.push(
             `Painel não retangular: vigotas dimensionadas pelo MAIOR vão (${stats.max.toFixed(2)} m; vãos de ${stats.min.toFixed(2)} a ${stats.max.toFixed(2)} m), como biapoiadas — as vigotas mais curtas ficam a favor da segurança.`,
@@ -605,7 +708,14 @@ export function runSlabDesign(
         continue
       }
 
-      const cont = [0, 1, 2, 3].map((i) => edgeContinuous(p[i], p[(i + 1) % 4], others))
+      const cont = [0, 1, 2, 3].map((i) => {
+        const q = p[(i + 1) % 4]
+        if (!scheme.supported.includes(i)) return false // borda livre não engasta
+        // o próprio balanço conta com a vizinha para se equilibrar; o vão, só
+        // com vizinha que não esteja em balanço a partir da mesma borda
+        const own = !scheme.supported.includes((i + 2) % 4)
+        return edgeContinuous(p[i], q, own ? others : restraining(p[i], q))
+      })
       const spanA = dist(p[0], p[1])
       const spanB = dist(p[1], p[2])
       // faixa na direção A (vão = |e0|) apoia nas bordas 1 e 3
@@ -624,6 +734,8 @@ export function runSlabDesign(
           const spanRib = ribsAlongA ? spanA : spanB
           cc = oneWayConcentrated(plan, slab, samples, axis, spanRib, gMar + qMar, psi2)
           ccStatus = oneWayFinish(cc, 'nervura', ccNotes)
+        } else if (scheme.cantilever?.pure) {
+          cc = concentratedBase(plan, samples) // entra no momento do balanço
         } else {
           cc = twoWayConcentrated(project, plan, slab, samples, ccNotes)
           if (cc.factor > 1 + 1e-9) {
@@ -693,10 +805,21 @@ export function runSlabDesign(
         continue
       }
 
+      // faixa em balanço: as cargas concentradas entram direto no momento
+      const strip = (dir: 'a' | 'b') => {
+        const support = scheme[dir]!
+        const span = dir === 'a' ? spanA : spanB
+        const fixedEnds = dir === 'a' ? fixedA : fixedB
+        if (support !== 'balanco' || samples.length === 0) return { span, fixedEnds, support }
+        const edges = dir === 'a' ? [1, 3] : [0, 2]
+        const e = edges.find((x) => scheme.supported.includes(x))!
+        const conc = cantileverConcentrated(plan, { a: p[e], b: p[(e + 1) % 4], length: span }, samples, psi2)
+        return { span, fixedEnds, support, mConc: conc.m, dConc: conc.d }
+      }
       const solidAt = (k: number) =>
         designSlab({
-        a: { span: spanA, fixedEnds: fixedA },
-        b: { span: spanB, fixedEnds: fixedB },
+        a: strip('a'),
+        b: strip('b'),
         thickness: slab.thickness,
         g: gMar * k,
         q: qMar * k,
@@ -716,6 +839,24 @@ export function runSlabDesign(
       let status: SlabDesignResultItem['status'] = 'ok'
       if (!design.dirA.ok || !design.dirB.ok || !design.minThicknessOk) status = 'falha'
       else if (!design.deflectionOk || openWarn) status = 'atencao'
+      const cant = design.cantilever ? scheme.cantilever : null
+      const edgeNotes: string[] = []
+      if (cant) {
+        const md = Math.max(design.dirA.mSupportD, design.dirB.mSupportD)
+        const extra = cantileverNotes(plan, slab, cant, md)
+        edgeNotes.push(...extra)
+        if (extra.length > 0 && status === 'ok') status = 'atencao'
+      } else if (scheme.supported.length < 4) {
+        edgeNotes.push(
+          `${4 - scheme.supported.length} borda(s) sem viga: a direção apoiada nas duas pontas leva toda a carga (a favor da segurança).`,
+        )
+      }
+      if (scheme.sharedFreeEdge) {
+        edgeNotes.push(
+          'Divisa com outra laje SEM viga: cada painel foi calculado como se terminasse ali. Una os painéis ou use o método da grelha, que considera a continuidade.',
+        )
+        if (status === 'ok') status = 'atencao'
+      }
       if (cc) {
         // direções A/B → X/Y: a armadura de vão nas duas direções entra em ρ
         const pp = pointLoadPunching(project, plan, slab, cc, design.dirA.asSpan, design.dirB.asSpan, cover, cp.fck)
@@ -737,8 +878,9 @@ export function runSlabDesign(
         ribbedDesign: null,
         gridDesign: null,
         ...(cc ? { concentrated: cc } : {}),
+        ...(cant ? { cantilever: { ...cant, gammaN: design.cantilever!.gammaN } } : {}),
         status,
-        notes: [...notes, ...design.notes, ...ccNotes],
+        notes: [...notes, ...design.notes, ...edgeNotes, ...ccNotes],
       })
     }
   }
@@ -848,11 +990,13 @@ function designSlabByGrid(
   const nearBeam = (p: Vec2): boolean =>
     plan.beams.some((b) => nearPath(p, b.path)) ||
     (plan.masonryWalls ?? []).some((w) => nearPath(p, w.path))
-  const n = slab.polygon.length
+  // contorno sem vértices repetidos/colineares: aresta nula não é apoio
+  const polygon = simplifyPolygon(slab.polygon)
+  const n = polygon.length
   const supportedEdges: number[] = []
   for (let e = 0; e < n; e++) {
-    const a = slab.polygon[e]
-    const b = slab.polygon[(e + 1) % n]
+    const a = polygon[e]
+    const b = polygon[(e + 1) % n]
     const samples = [0.25, 0.5, 0.75].map((t) => ({
       x: a.x + (b.x - a.x) * t,
       y: a.y + (b.y - a.y) * t,
@@ -878,13 +1022,23 @@ function designSlabByGrid(
     })
   const interior = classifySlabColumns(
     candidates,
-    slab.polygon,
+    polygon,
     (e) => supportedSet.has(e),
     nearBeam,
   )
   const classById = new Map(interior.map((c) => [c.id, c]))
 
   if (supportedEdges.length + interior.length === 0) return null
+
+  // balanço: a grelha só o equilibra se for a do pavimento, com laje maciça
+  // do outro lado do apoio; senão vai para a faixa engastada (runSlabDesign)
+  const scheme = slabScheme(plan, slab)
+  const cant = interior.length === 0 ? scheme.cantilever : null
+  if (cant?.pure) {
+    const solid = plan.slabs.filter((s) => s.id !== slab.id && !s.ribbed)
+    if (amp || !floor?.slabs.has(slab.id) || !edgeContinuous(cant.a, cant.b, solid)) return null
+  }
+  const gammaN = cant ? cantileverGammaN(slab.thickness) : 1
 
   const extras = slabExtraLoads(plan, slab)
   const area = polygonArea(slab.polygon)
@@ -926,7 +1080,7 @@ function designSlabByGrid(
     let grid
     try {
       grid = analyzeSlabGrid({
-        polygon: slab.polygon,
+        polygon,
         holes,
         supportedEdges,
         interiorColumns: interior,
@@ -972,10 +1126,11 @@ function designSlabByGrid(
     return { as: Math.max(r.as, asMin), ok: r.ok }
   }
 
-  const mxSpan = mxSpanChar * 1.4
-  const mxSup = mxSupChar * 1.4
-  const mySpan = mySpanChar * 1.4
-  const mySup = mySupChar * 1.4
+  // γn (tab. 13.2) majora os esforços finais da laje em balanço
+  const mxSpan = mxSpanChar * 1.4 * gammaN
+  const mxSup = mxSupChar * 1.4 * gammaN
+  const mySpan = mySpanChar * 1.4 * gammaN
+  const mySup = mySupChar * 1.4 * gammaN
   const fX = flex(mxSpan)
   const fXSup = flex(mxSup)
   const fY = flex(mySpan)
@@ -983,7 +1138,9 @@ function designSlabByGrid(
 
   // flecha QP com fissuração (Branson aproximado, como no método de Marcus)
   const maQp =
-    wChar > 1e-9 ? (Math.max(mxSpanChar, mySpanChar) * wQp) / wChar : 0
+    wChar > 1e-9
+      ? (Math.max(mxSpanChar, mySpanChar, ...(cant ? [mxSupChar, mySupChar] : [])) * wQp) / wChar
+      : 0
   const mr = 0.25 * mat.fctm * h * h
   let ieqRatio = 1
   if (maQp > mr) {
@@ -1004,7 +1161,8 @@ function designSlabByGrid(
     maxY = Math.max(maxY, p.y)
   }
   const lx = Math.min(maxX - minX, maxY - minY)
-  const deflectionLimit = lx / 250
+  // tab. 13.3: no balanço, o vão equivalente é o dobro do comprimento
+  const deflectionLimit = (cant ? 2 * cant.length : lx) / 250
 
   // punção nos pilares internos com a reação REAL da grelha
   const punching: SlabGridDesign['punching'] = []
@@ -1138,8 +1296,19 @@ function designSlabByGrid(
   const punchReinf = punching.some((p) => p.check.needsShearReinf)
   const deflectionOk = deflection <= deflectionLimit
   let status: SlabDesignResultItem['status'] = 'ok'
-  if (!flexOk || punchFail) status = 'falha'
+  const thinCantilever = !!cant && h < CANTILEVER_MIN_THICKNESS - 1e-9
+  if (!flexOk || punchFail || thinCantilever) status = 'falha'
   else if (!deflectionOk || punchReinf) status = 'atencao'
+  if (cant) {
+    notes.push(
+      `Laje em BALANÇO (L = ${fmtN(cant.length, 2)} m): esforços da grelha majorados por γn = ${fmtN(gammaN, 2)} (§13.2.4.1, tab. 13.2).`,
+    )
+    if (thinCantilever)
+      notes.push('Espessura < 10 cm — mínimo da NBR 6118 §13.2.4.1 p/ laje maciça em balanço.')
+    const extra = cantileverNotes(plan, slab, cant, Math.max(mxSup, mySup))
+    notes.push(...extra)
+    if (extra.length > 0 && status === 'ok') status = 'atencao'
+  }
   notes.push(
     `Grelha${fr ? ' unificada (pavimento)' : ''}: ${statsG.nodes} nós, ${statsG.members} barras; ` +
       `${supportedEdges.length} borda(s) apoiada(s)${interior.length > 0 ? `, ${interior.length} pilar(es) interno(s)` : ''}.`,
@@ -1181,6 +1350,7 @@ function designSlabByGrid(
     gridDesign,
     status,
     notes,
+    ...(cant ? { cantilever: { ...cant, gammaN } } : {}),
     ...(openings.length > 0 ? { openings } : {}),
   }
 }

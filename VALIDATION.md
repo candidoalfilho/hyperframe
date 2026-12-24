@@ -157,6 +157,12 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   para φ12,5. No edifício de exemplo, positiva de V1 no pilar de 25 cm: cabem 25 − 3 =
   22 cm, exigidos 10 cm ⇒ reta; negativa da mesma ponta na cobertura: ℓb,nec 26,5 cm >
   22 cm de reto, completada pela perna da dobra.
+- Laje em balanço (v0.2.83), valores à mão: beiral de 1,00 m, h = 10 cm,
+  p = 2,5 + 1,0 + 1,5 = 5 kN/m² → Md = γn·1,4·p·L²/2 = 1,45·1,4·2,5 =
+  5,075 kN·m/m (exato no Marcus; a versão anterior dava 0,88). Com parapeito de
+  2 kN/m a 0,95 m: + 1,45·1,4·1,9 = 3,857. A grelha do pavimento dá 6,13, acima
+  do isostático. γn conferido nos 10 valores da tabela 13.2; flecha
+  w·L⁴/(8EI)·2,32; as lajes do edifício de exemplo não mudam
 - Viga inclinada (v0.2.81), valores à mão:
   - Balanço de 2,00 m em planta descendo 0,50 m, 20×50 (L = √4,25 = 2,0616 m; cos θ = 0,9701;
     sen θ = 0,2425), peso próprio 2,5 kN/m de barra + parede de 10 kN/m em planta:

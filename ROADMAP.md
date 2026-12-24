@@ -868,6 +868,34 @@
 - [ ] Estabilidade global do talude, recalques e sismo
 - [ ] Armadura do muro na vista 3D; muro nos quantitativos e no custo do edifício
 
+## v0.2.83 — Issues #17 e #63: laje em balanço e canto repetido
+
+> Relatos de @Eng-Carlos (#17, beirais) e @iportugalengenharia-lang (#62/#63).
+> **Correção de segurança**: a laje com borda livre era calculada como se
+> tivesse apoio em todas as bordas. Projetos com beiral precisam ser reanalisados.
+
+- [x] **Bordas livres reconhecidas**: apoio é só onde há viga ou parede
+  estrutural; por direção, a faixa vence um vão, fica em balanço ou não tem apoio
+- [x] **Laje maciça em balanço** (Marcus e grelha): momento negativo no apoio,
+  γn da tabela 13.2, h ≥ 10 cm, flecha na ponta com limite 2L/250 e cargas
+  concentradas (parapeito) no momento
+- [x] **Vizinha do beiral**: não conta mais com engaste na borda dele, então o
+  momento positivo dela não é reduzido
+- [x] **Balanço sem laje do outro lado** do apoio: avisa a torção na viga
+- [x] **Treliçada e nervurada com ponta sem apoio**: deixam de sair "ok" como
+  biapoiadas; ficam sem números, com o motivo na tabela e na prancha
+- [x] **Prancha**: a armadura principal do balanço vai da ponta livre até 1,5·L
+  dentro da vizinha
+- [x] **Contorno com vértice repetido** (#63) ou com ida e volta: a laje
+  retangular é reconhecida e dimensionada
+
+**Fora desta versão**
+- [ ] Desenhar a laje por contorno livre, sem viga auxiliar (#17)
+- [ ] Laje que passa por cima da viga num painel só (hoje: beiral é outra laje)
+- [ ] Armadura inferior do balanço (item 20.6 citado na #17) e cálculo do
+  beiral treliçado
+- [ ] Torção da viga que recebe balanço sem continuidade, no pórtico
+
 ## v0.2.82 — Issue #55 (entrega 1): vistas de elevação
 
 > Documento de @Eng-Carlos na #55, dividido em oito entregas. A primeira são

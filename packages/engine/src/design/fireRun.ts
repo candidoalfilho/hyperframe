@@ -172,7 +172,8 @@ export function runFireCheck(
     }
     const hMm = sd.thickness * 1000
     const continuous =
-      sd.design !== null && sd.design.dirA.fixedEnds + sd.design.dirB.fixedEnds > 0
+      // balanço não tem redistribuição: não conta como laje contínua
+      sd.design !== null && !sd.design.cantilever && sd.design.dirA.fixedEnds + sd.design.dirB.fixedEnds > 0
     const r = checkSlabFire(hMm, c1, trrfOf('laje'), lambda, continuous)
     items.push({
       element: `Laje ${sd.name} (${sd.levelName})`,

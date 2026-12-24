@@ -2,7 +2,8 @@ import type { Slab, Vec2 } from '../model/types'
 import { dist, polygonArea, projectOnSegment } from './geometry'
 
 /**
- * Remove vértices COLINEARES do contorno (ex.: o nó que uma viga em "T" deixa
+ * Remove vértices REPETIDOS (a menos de `tol` do anterior: aresta nula, comum
+ * em contorno recortado — issue #63) e COLINEARES do contorno (ex.: o nó que uma viga em "T" deixa
  * no meio da borda da laje). O resultado começa no vértice mantido que abre a
  * borda original 0, então a 1ª borda simplificada é paralela à 1ª original.
  * `edgeMap[e]` = índice da borda simplificada que contém a borda original e.
@@ -14,9 +15,34 @@ export function simplifyPolygonMap(
   const n = poly.length
   const identity = { polygon: poly, edgeMap: poly.map((_, i) => i) }
   if (n <= 3) return identity
-  const keep = poly.map((b, i) => {
-    const a = poly[(i - 1 + n) % n]
-    const c = poly[(i + 1) % n]
+  // 1º as arestas nulas: sem isso o vértice repetido some com o vizinho
+  // colinear de vista e o retângulo fica com 5 "cantos"
+  // (e as idas e voltas P→Q→P, de viga que morre dentro da face)
+  const idx: number[] = []
+  const same = (i: number, j: number) => dist(poly[i], poly[j]) <= tol
+  for (let i = 0; i < n; i++) {
+    const k = idx.length
+    if (k > 0 && same(idx[k - 1], i)) continue
+    if (k > 1 && same(idx[k - 2], i)) idx.pop()
+    else idx.push(i)
+  }
+  // o fecho do contorno: os mesmos dois casos entre o fim e o começo
+  for (let again = true; again && idx.length > 2; ) {
+    const k = idx.length
+    again = true
+    if (same(idx[k - 1], idx[0])) idx.pop()
+    else if (same(idx[k - 2], idx[0])) idx.splice(k - 2, 2)
+    else if (same(idx[k - 1], idx[1])) idx.splice(0, 2)
+    else again = false
+  }
+  const m = idx.length
+  if (m < 3) return identity
+  // 2º os colineares, medidos contra os vizinhos que sobraram
+  const keep = new Array<boolean>(n).fill(false)
+  idx.forEach((i, k) => {
+    keep[i] = isCorner(poly[idx[(k - 1 + m) % m]], poly[i], poly[idx[(k + 1) % m]])
+  })
+  function isCorner(a: Vec2, b: Vec2, c: Vec2): boolean {
     const acx = c.x - a.x
     const acy = c.y - a.y
     const lac = Math.hypot(acx, acy)
@@ -24,7 +50,7 @@ export function simplifyPolygonMap(
     const off = Math.abs((b.x - a.x) * acy - (b.y - a.y) * acx) / lac
     const between = (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) > 0
     return !(off <= tol && between)
-  })
+  }
   const nKept = keep.filter(Boolean).length
   if (nKept === n || nKept < 3) return identity
   // vértice mantido em que começa a borda simplificada que contém a borda 0

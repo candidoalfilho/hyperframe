@@ -3,6 +3,7 @@ import type { SlabDesignResultItem, SlabOpeningDetail } from '../analysis/types'
 import type { Drawing, DrawingPrimitive } from './types'
 import { boundsOfPrimitives } from './formwork'
 import { pointInPolygon, polygonCentroid, projectOnSegment } from '../geometry/geometry'
+import { simplifyPolygon } from '../geometry/slabEdges'
 import { slabOpenings } from '../analysis/buildModel'
 import { coverFor } from '../nbr/nbr6118/materials'
 import { buildLatticeLayouts, type LatticeLayout } from '../design/latticeLayout'
@@ -82,6 +83,19 @@ function dirSpecs(
     return { span: d.spanSpec, support: d.supportSpec, asSupport: d.asSupport }
   }
   return { span: '—', support: '—', asSupport: 0 }
+}
+
+/** a laje tem dimensionamento de algum método? */
+const isDesigned = (it: SlabDesignResultItem): boolean =>
+  !!(it.design || it.gridDesign || it.ribbedDesign || it.latticeDesign)
+
+/** folga da ponta da barra à borda livre, m */
+const CANT_COVER = 0.03
+
+/** comprimento do balanço da laje a partir da borda que passa em `mid` (0 = não é) */
+function cantileverAt(info: SlabInfo, mid: Vec2): number {
+  const c = info.item.cantilever
+  return c && projectOnSegment(mid, c.a, c.b).d < 0.05 ? c.length : 0
 }
 
 // ---------------------------------------------------------------------------
@@ -178,8 +192,9 @@ export function buildSlabRebarDrawing(
     prims.push({ kind: 'polyline', points: slab.polygon, closed: true, layer: 'LAJES' })
     if (!item) continue
     const uA = unit({
-      x: slab.polygon[1].x - slab.polygon[0].x,
-      y: slab.polygon[1].y - slab.polygon[0].y,
+      // direção A do dimensionamento = 1ª borda do contorno sem vértices repetidos
+      x: simplifyPolygon(slab.polygon)[1].x - simplifyPolygon(slab.polygon)[0].x,
+      y: simplifyPolygon(slab.polygon)[1].y - simplifyPolygon(slab.polygon)[0].y,
     })
     infos.push({ slab, item, uA, centroid: polygonCentroid(slab.polygon) })
   }
@@ -261,6 +276,20 @@ export function buildSlabRebarDrawing(
       align: 'center',
     })
 
+    if (!isDesigned(item)) {
+      prims.push({
+        kind: 'text',
+        x: centroid.x,
+        y: centroid.y,
+        text: 'NÃO DIMENSIONADA',
+        height: 0.14,
+        layer: 'TEXTOS',
+        align: 'center',
+        ...(extentAlong(slab.polygon, { x: 1, y: 0 }) < 1.6 ? { rotation: 90 } : {}),
+      })
+      continue
+    }
+
     const specA = dirSpecs(info, uA)
     const specB = dirSpecs(info, uB)
 
@@ -320,6 +349,8 @@ export function buildSlabRebarDrawing(
     for (let j = i + 1; j < infos.length; j++) {
       const s1 = infos[i]
       const s2 = infos[j]
+      // vizinha sem cálculo: a barra sugeriria uma armadura que ninguém verificou
+      if (!isDesigned(s1.item) || !isDesigned(s2.item)) continue
       const p1 = s1.slab.polygon
       const p2 = s2.slab.polygon
       for (let e1 = 0; e1 < p1.length; e1++) {
@@ -371,8 +402,17 @@ export function buildSlabRebarDrawing(
             skipEnds.set(owner.slab.id, set)
           }
 
-          const ext1 = 0.25 * l1 * side1
-          const ext2 = 0.25 * l2 * -side1
+          // balanço: a principal vai até a ponta livre e entra na vizinha 1,5·L
+          // (≥ 0,25·ℓ), para ancorar além do trecho de momento negativo
+          const c1 = cantileverAt(s1, mid)
+          const c2 = cantileverAt(s2, mid)
+          const reachOf = (own: number, l: number, oth: number) =>
+            own > 0 ? own - CANT_COVER : oth > 0 ? Math.min(l - CANT_COVER, Math.max(0.25 * l, 1.5 * oth)) : 0.25 * l
+          const len1 = reachOf(c1, l1, c2)
+          const len2 = reachOf(c2, l2, c1)
+          const ext1 = len1 * side1
+          const ext2 = len2 * -side1
+          const isCant = c1 > 0 || c2 > 0
           const hook = 0.12
           const negHoles = [...(holesOf.get(s1.slab.id) ?? []), ...(holesOf.get(s2.slab.id) ?? [])]
           const negAt = (at: Vec2, e1: number, e2: number): Vec2[] => {
@@ -446,7 +486,11 @@ export function buildSlabRebarDrawing(
             kind: 'text',
             x: at.x + eDir.x * tOff,
             y: at.y + eDir.y * tOff,
-            text: negClipped ? `sup. ${spec} · até o vazio` : `sup. ${spec} · 0,25·ℓ`,
+            text: negClipped
+              ? `sup. ${spec} · até o vazio`
+              : isCant
+                ? `sup. ${spec} · balanço L=${cmTxt(len1 + len2)}`
+                : `sup. ${spec} · 0,25·ℓ`,
             height: 0.12,
             layer: 'TEXTOS',
             rotation: (Math.atan2(n.y, n.x) * 180) / Math.PI,
@@ -454,6 +498,31 @@ export function buildSlabRebarDrawing(
         }
       }
     }
+  }
+
+  // ---- balanço sem laje do outro lado: a principal ancora na própria viga
+  for (const info of infos) {
+    const c = info.item.cantilever
+    if (!c || c.continuous) continue
+    const eDir = unit({ x: c.b.x - c.a.x, y: c.b.y - c.a.y })
+    const mid = { x: (c.a.x + c.b.x) / 2, y: (c.a.y + c.b.y) / 2 }
+    const n0 = perp(eDir)
+    const s = (info.centroid.x - mid.x) * n0.x + (info.centroid.y - mid.y) * n0.y >= 0 ? 1 : -1
+    const n = { x: n0.x * s, y: n0.y * s }
+    const spec = dirSpecs(info, n).support
+    if (spec === '—') continue
+    const tip = { x: mid.x + n.x * (c.length - CANT_COVER), y: mid.y + n.y * (c.length - CANT_COVER) }
+    const hook = (q: Vec2): Vec2 => ({ x: q.x - eDir.x * 0.12, y: q.y - eDir.y * 0.12 })
+    prims.push({ kind: 'polyline', points: [hook(mid), mid, tip, hook(tip)], closed: false, layer: 'ARMADURA' })
+    prims.push({
+      kind: 'text',
+      x: mid.x + eDir.x * 0.2,
+      y: mid.y + eDir.y * 0.2,
+      text: `sup. ${spec} · ancorar na viga (torção)`,
+      height: 0.12,
+      layer: 'TEXTOS',
+      rotation: (Math.atan2(n.y, n.x) * 180) / Math.PI,
+    })
   }
 
   for (const l of layouts) prims.push(...latticePlanPrims(l, skipEnds.get(l.slabId)))
@@ -464,6 +533,14 @@ export function buildSlabRebarDrawing(
     'NEGATIVA na face superior sobre apoios contínuos, estendendo 0,25·ℓ p/ cada lado do eixo (ℓ = vão perpendicular de cada laje);',
     'ganchos/ancoragem conforme §9.4; emendas fora das seções de máximo momento; L≈ indica comprimento aproximado — conferir na obra.',
   ]
+  if (infos.some((x) => x.item.cantilever)) {
+    notes.push(
+      'BALANÇO: armadura principal na face SUPERIOR, da ponta livre até 1,5·L (≥ 0,25·ℓ) dentro da laje vizinha; manter a posição com caranguejos na concretagem.',
+    )
+  }
+  if (infos.some((x) => !isDesigned(x.item))) {
+    notes.push('NÃO DIMENSIONADA: laje sem cálculo automático — definir a armadura antes de executar.')
+  }
   if (anyHole) {
     notes.push(
       'VAZIOS: as barras que chegam à abertura são interrompidas na borda (a barra representativa é desenhada fora do vazio); reforço das bordas e dos cantos conforme indicado (§20.2).' +
