@@ -40,6 +40,34 @@ export function supportedSlabEdges(plan: FloorPlan, polygon: Vec2[]): number[] {
   return out
 }
 
+/** fração da borda a–b que tem viga ou parede embaixo */
+function supportedFraction(plan: FloorPlan, a: Vec2, b: Vec2): number {
+  const L = dist(a, b)
+  if (L < 1e-6) return 1
+  const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }
+  const t = (p: Vec2) => (p.x - a.x) * u.x + (p.y - a.y) * u.y
+  const off = (p: Vec2) => Math.abs((p.x - a.x) * u.y - (p.y - a.y) * u.x)
+  const parts: [number, number][] = []
+  for (const w of [...plan.beams.map((x) => x.path), ...(plan.masonryWalls ?? []).map((x) => x.path)]) {
+    for (let i = 0; i + 1 < w.length; i++) {
+      if (off(w[i]) > EDGE_TOL || off(w[i + 1]) > EDGE_TOL) continue
+      const lo = Math.max(0, Math.min(t(w[i]), t(w[i + 1])))
+      const hi = Math.min(L, Math.max(t(w[i]), t(w[i + 1])))
+      if (hi > lo) parts.push([lo, hi])
+    }
+  }
+  parts.sort((p, q) => p[0] - q[0])
+  let covered = 0
+  let end = 0
+  for (const [lo, hi] of parts) {
+    if (hi <= end) continue
+    covered += hi - Math.max(lo, end)
+    end = hi
+  }
+  // viga quase paralela, fora da tolerância numa ponta: a borda conta inteira
+  return covered < 1e-6 || L - covered < 2 * EDGE_TOL ? 1 : covered / L
+}
+
 /** laje que trabalha predominantemente em balanço */
 export interface SlabCantilever {
   /** borda de apoio, m */
@@ -49,6 +77,11 @@ export interface SlabCantilever {
   length: number
   /** há laje do outro lado do apoio para equilibrar o momento? */
   continuous: boolean
+  /**
+   * comprimento da borda ÷ trecho dela com viga (≥ 1): no beiral que passa do
+   * canto da viga, a carga da ponta também desce no trecho apoiado
+   */
+  loadFactor: number
   /** só esta borda tem apoio (nenhuma outra ajuda) */
   pure: boolean
 }
@@ -84,6 +117,7 @@ export function slabScheme(plan: FloorPlan, slab: Slab): SlabScheme {
     b: polygon[(e + 1) % n],
     length,
     continuous: cont(e),
+    loadFactor: 1 / Math.max(supportedFraction(plan, polygon[e], polygon[(e + 1) % n]), 0.1),
     pure,
   })
   let a: StripSupport | null = null

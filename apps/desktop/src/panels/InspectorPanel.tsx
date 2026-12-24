@@ -43,6 +43,7 @@ import { cm, fmt, ROMAN } from './format'
 import { IconTrash } from '../components/Icons'
 import PlansManager from './PlansManager'
 import { MemberForcesSection } from './MemberDiagrams'
+import SlabContourFields from './SlabContourFields'
 import LatticeSlabFields from './LatticeSlabFields'
 import SlabLoadInspector, { SlabLoadDefaults } from './SlabLoadInspector'
 import DimensionInspector, { DimensionDefaults } from './DimensionInspector'
@@ -1751,6 +1752,7 @@ function SlabInspector({ slab }: { slab: Slab }) {
 
       <Row label="Área" value={`${fmt(area, 2)} m²`} />
       <SlabDims slab={slab} />
+      <SlabContourFields key={slab.id} slab={slab} />
 
       <div className="field" style={{ marginTop: 10 }}>
         <label className="label">Tipo de laje</label>

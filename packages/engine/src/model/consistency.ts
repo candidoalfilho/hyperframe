@@ -4,6 +4,7 @@ import type { ElementRef, Project } from '../model/types'
 import { dist, pointInPolygon, polygonArea, projectOnSegment, TOL } from '../geometry/geometry'
 import { columnSectionInfo } from './columnSection'
 import { slabOpeningPolygons } from '../analysis/buildModel'
+import { beamsCrossingSlab, slabsOverlap } from '../geometry/slabContour'
 import { lostDimRefs } from './dimensions'
 
 /**
@@ -361,6 +362,23 @@ export function checkConsistency(project: Project): ConsistencyIssue[] {
           kind: 'slab',
           id: slab.id,
         }, where)
+      }
+      // laje por contorno (issue #17): viga no meio do painel não é vista como apoio
+      const crossing = beamsCrossingSlab(plan, slab)
+      if (crossing.length > 0) {
+        push(
+          'media',
+          `Laje ${slab.name} (${where}): ${crossing.join(', ')} passa(m) por dentro do contorno e não conta(m) como apoio — selecione a laje e use "Dividir nas vigas".`,
+          { kind: 'slab', id: slab.id },
+          where,
+        )
+      }
+      for (const other of plan.slabs.slice(plan.slabs.indexOf(slab) + 1)) {
+        if (slabsOverlap(slab, other))
+          push('media', `Lajes ${slab.name} e ${other.name} (${where}) ocupam a mesma área — a carga entra em dobro.`, {
+            kind: 'slab',
+            id: other.id,
+          }, where)
       }
       // furos na laje: dispensa ou exigência de verificação (§13.2.5) —
       // abertura ≤ lx/10 (menor vão) dispensa; acima disso exige verificação

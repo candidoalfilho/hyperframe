@@ -23,6 +23,8 @@ export interface SlabStripInput {
    * 'livre': sem apoio nesta direção (não carrega; armadura de distribuição)
    */
   support?: 'vao' | 'balanco' | 'livre'
+  /** balanço com apoio em parte da borda: borda ÷ trecho apoiado (padrão 1) */
+  loadFactor?: number
   /** cargas concentradas no balanço: momento característico no apoio, kN·m/m */
   mConc?: number
   /** idem, p/ a flecha da ponta: Σ P·x²·(3L − x)/6 quase-permanente, kN·m³/m */
@@ -232,7 +234,7 @@ export function designSlab(inp: SlabDesignInput): SlabDesignOutput {
     if (support !== 'vao') {
       const isCant = support === 'balanco'
       // balanço: M = γn·γf·(w·L²/2 + cargas concentradas), tração em CIMA
-      const m = isCant ? gammaN * gammaF * ((w * strip.span ** 2) / 2 + (strip.mConc ?? 0)) : 0
+      const m = isCant ? gammaN * gammaF * (((strip.loadFactor ?? 1) * w * strip.span ** 2) / 2 + (strip.mConc ?? 0)) : 0
       const flex = designBeamFlexure({ md: m, bw: 1, h, d: dPos, fcd: inp.fcd, fyd: inp.fyd, fck: inp.fck })
       const asSup = m > 0 ? Math.max(flex.as, asMinSupport) : 0
       const other = primary === 'a' ? inp.a : inp.b
@@ -314,7 +316,7 @@ export function designSlab(inp: SlabDesignInput): SlabDesignOutput {
   const govern = governA ? { strip: inp.a, w: wa } : { strip: inp.b, w: wb }
   const iC = h ** 3 / 12 // por metro
   // balanço: w·L⁴/(8·EI) = 48·w·L⁴/(384·EI)
-  const coef = cantilever ? 48 : DEFLECTION_COEF[govern.strip.fixedEnds]
+  const coef = cantilever ? 48 * (govern.strip.loadFactor ?? 1) : DEFLECTION_COEF[govern.strip.fixedEnds]
   const deltaElastic =
     (coef * (govern.w * ratio) * govern.strip.span ** 4) / (384 * inp.ecs * iC) +
     (cantilever ? (govern.strip.dConc ?? 0) / (inp.ecs * iC) : 0)
@@ -322,7 +324,7 @@ export function designSlab(inp: SlabDesignInput): SlabDesignOutput {
   const maQp =
     govern.strip.span > 0
       ? cantilever
-        ? (govern.w * ratio * govern.strip.span ** 2) / 2 + (govern.strip.mConc ?? 0)
+        ? ((govern.strip.loadFactor ?? 1) * govern.w * ratio * govern.strip.span ** 2) / 2 + (govern.strip.mConc ?? 0)
         : ((govern.w * ratio) * govern.strip.span ** 2) / SPAN_M[govern.strip.fixedEnds]
       : 0
   const mr = 0.25 * inp.fctm * 1 * h * h // α=1,5 · fct · W0, W0 = h²/6 (b=1)
@@ -349,6 +351,10 @@ export function designSlab(inp: SlabDesignInput): SlabDesignOutput {
     notes.push(
       `Laje em BALANÇO (L = ${n2(c.span)} m): Md = γn·1,4·(p·L²/2${(govern.strip.mConc ?? 0) > 1e-9 ? ' + cargas concentradas' : ''}) = ${n2(c.mSupportD)} kN·m/m, tração em cima, com γn = ${n2(gammaN)} (§13.2.4.1, tab. 13.2).`,
     )
+    if ((govern.strip.loadFactor ?? 1) > 1.01)
+      notes.push(
+        `O balanço passa da ponta da viga: a carga do canto desce no trecho apoiado (momento ×${n2(govern.strip.loadFactor!)}). Reforçar o canto com barras em leque, na face superior.`,
+      )
     if (!minThicknessOk)
       notes.push('Espessura < 10 cm — mínimo da NBR 6118 §13.2.4.1 p/ laje maciça em balanço.')
   } else if (!minThicknessOk) notes.push('Espessura < 8 cm — mínimo da NBR 6118 §13.2.4.1 p/ laje de piso.')

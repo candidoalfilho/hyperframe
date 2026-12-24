@@ -25,6 +25,9 @@ import {
   nextColumnName,
   nextPlanName,
   nextRegionName,
+  contourToBeamAxes,
+  isValidContour,
+  splitContour,
   nextSlabName,
   pointInPolygon,
   runDetailing,
@@ -213,6 +216,8 @@ export interface DisplayOptions {
 }
 
 /** modos da ferramenta "Carga na laje" */
+/** laje: pelo contorno fechado de vigas (1 clique) ou pelo contorno desenhado */
+export type SlabToolMode = 'beams' | 'rect' | 'poly'
 export type SlabLoadToolKind = 'point' | 'line' | 'rect' | 'poly' | 'slab'
 
 export interface D3Options {
@@ -255,6 +260,8 @@ export interface ElementDefaults {
   /** carga sobre laje a inserir: pontual (1 clique) ou linear (2 cliques) */
   /** pontual, linear, ou por área: retângulo (2 cliques), polígono (cliques + Enter) ou a laje inteira (1 clique) */
   slabLoadKind?: SlabLoadToolKind
+  /** como a ferramenta Laje cria o painel (ausente = clique dentro das vigas) */
+  slabMode?: SlabToolMode
   /** valores iniciais: kN (pontual) / kN/m (linear) */
   slabLoadG?: number
   slabLoadQ?: number
@@ -462,6 +469,15 @@ export interface HFState {
   setBeamOffsets: (list: { id: string; offset: number }[]) => void
   /** tenta criar laje na face fechada de vigas que contém o ponto */
   addSlabAt: (point: Vec2) => 'ok' | 'no-face' | 'exists'
+  /**
+   * laje pelo contorno desenhado (issue #17): dividida nas vigas que passam por
+   * dentro, descontando as lajes que já existem. Um passo de desfazer.
+   */
+  addSlabContour: (polygon: Vec2[]) => { status: 'ok' | 'invalid' | 'exists'; count: number }
+  /** troca o contorno da laje; false = contorno inválido (nada muda) */
+  setSlabPolygon: (id: string, polygon: Vec2[]) => boolean
+  /** divide a laje nas vigas que passam por dentro dela; devolve o nº de painéis */
+  splitSlab: (id: string) => number
   updateSlab: (id: string, patch: Partial<Omit<Slab, 'id'>>) => void
   /** carga de parede na viga; `another` cria uma carga adicional (outro trecho) */
   addWallLoad: (beamId: string, another?: boolean) => void
@@ -1365,6 +1381,73 @@ export const useStore = create<HFState>()(
           selection: { kind: 'slab', id: slab.id },
         })
         return 'ok'
+      },
+      addSlabContour: (polygon) => {
+        const s = get()
+        const plan = activePlanOf(s.project, s.activeLevelId)
+        if (!plan || !isValidContour(polygon)) return { status: 'invalid', count: 0 }
+        const panels = splitContour(plan, polygon, plan.slabs)
+        if (panels.length === 0) return { status: 'exists', count: 0 }
+        let project = s.project
+        const refs: ElementRef[] = []
+        for (const face of panels) {
+          const slab: Slab = {
+            id: uid('sl'),
+            name: nextSlabName(project, plan.id),
+            polygon: face,
+            thickness: s.defaults.slabThickness,
+            finishLoad: s.defaults.slabFinish,
+            liveLoad: s.defaults.slabLive,
+            liveLoadLabel: s.defaults.slabLiveLabel,
+          }
+          refs.push({ kind: 'slab', id: slab.id })
+          project = withPlan(project, plan.id, (pl) => ({ ...pl, slabs: [...pl.slabs, slab] }))
+        }
+        set({
+          project,
+          dirty: true,
+          results: null,
+          analysisStatus: 'idle',
+          selection: refs[0],
+          multi: refs.length > 1 ? refs : [],
+        })
+        return { status: 'ok', count: panels.length }
+      },
+      setSlabPolygon: (id, polygon) => {
+        const plan = get().project.plans.find((pl) => pl.slabs.some((x) => x.id === id))
+        if (!plan || !isValidContour(polygon)) return false
+        get().updateSlab(id, { polygon: contourToBeamAxes(plan, polygon) })
+        return true
+      },
+      splitSlab: (id) => {
+        const s = get()
+        const plan = s.project.plans.find((pl) => pl.slabs.some((x) => x.id === id))
+        const slab = plan?.slabs.find((x) => x.id === id)
+        if (!plan || !slab) return 0
+        const panels = splitContour(plan, slab.polygon, plan.slabs.filter((x) => x.id !== id)).sort(
+          (a, b) => polygonArea(b) - polygonArea(a),
+        )
+        if (panels.length < 2) return panels.length
+        // o maior painel continua sendo a laje original; os outros herdam tudo dela
+        let project = withPlan(s.project, plan.id, (pl) => ({
+          ...pl,
+          slabs: pl.slabs.map((x) => (x.id === id ? { ...x, polygon: panels[0] } : x)),
+        }))
+        const refs: ElementRef[] = [{ kind: 'slab', id }]
+        for (const face of panels.slice(1)) {
+          const next: Slab = { ...slab, id: uid('sl'), name: nextSlabName(project, plan.id), polygon: face }
+          refs.push({ kind: 'slab', id: next.id })
+          project = withPlan(project, plan.id, (pl) => ({ ...pl, slabs: [...pl.slabs, next] }))
+        }
+        set({
+          project,
+          dirty: true,
+          results: null,
+          analysisStatus: 'idle',
+          selection: refs[0],
+          multi: refs,
+        })
+        return panels.length
       },
       updateSlab: (id, patch) => {
         const s = get()

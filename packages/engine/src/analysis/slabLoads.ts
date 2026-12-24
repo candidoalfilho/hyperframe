@@ -278,6 +278,17 @@ export function distributeSlabLoads(inp: SlabLoadDistributionInput): SlabLoadDis
         reactions.push({ pos: at(smp.pos, c.t), edgeIndex: c.edge, g: smp.g * f, q: smp.q * f })
       }
     }
+  } else if (inp.supportedEdges.length === 1 && !inp.interiorColumns?.length) {
+    // BALANÇO: tudo desce no único apoio, em frente à carga (estática). A grelha
+    // apoiada numa linha só é um mecanismo e não daria reação.
+    const e = inp.supportedEdges[0]
+    const a = inp.polygon[e]
+    const b = inp.polygon[(e + 1) % inp.polygon.length]
+    for (const smp of inp.samples) {
+      const { t } = projectOnSegment(smp.pos, a, b)
+      const pos = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
+      reactions.push({ pos, edgeIndex: e, g: smp.g, q: smp.q })
+    }
   } else if (inp.supportedEdges.length + (inp.interiorColumns?.length ?? 0) > 0) {
     const model = buildGridMesh({
       polygon: inp.polygon,
