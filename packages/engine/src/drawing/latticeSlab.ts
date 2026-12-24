@@ -1,6 +1,6 @@
 import type { Vec2 } from '../model/types'
-import type { LatticeItem, LatticeLayout, LatticeNegatives } from '../design/latticeLayout'
-import { trussZigzag } from '../design/latticeLayout'
+import type { LatticeItem, LatticeLayout } from '../design/latticeLayout'
+import { negativeLabel, supportPoint, trussZigzag } from '../design/latticeLayout'
 import type { DrawingLayer, DrawingPrimitive } from './types'
 
 /**
@@ -38,10 +38,10 @@ const itemOf = (l: LatticeLayout, role: LatticeItem['role'], label?: string) =>
 const N = (it: LatticeItem | undefined): string => (it ? `N${it.pos}` : 'N?')
 
 /**
- * Planta de montagem de um painel. `skipEnds` = apoios cuja negativa é
- * desenhada por outra regra (laje maciça vizinha com armadura maior).
+ * Planta de montagem de um painel. A negativa que a laje vizinha arma já saiu
+ * de `l.negatives` (`buildLatticeLayouts`).
  */
-export function latticePlanPrims(l: LatticeLayout, skipEnds: Set<LatticeNegatives['end']> = new Set()): DrawingPrimitive[] {
+export function latticePlanPrims(l: LatticeLayout): DrawingPrimitive[] {
   const prims: DrawingPrimitive[] = []
   if (l.joists.length === 0) return prims
   const { u, v } = l
@@ -98,21 +98,23 @@ export function latticePlanPrims(l: LatticeLayout, skipEnds: Set<LatticeNegative
 
   // negativas: a barra do meio em verdadeira grandeza (dobra rebatida) e a faixa de distribuição
   for (const ng of l.negatives) {
-    if (ng.bars.length === 0 || skipEnds.has(ng.end) || !ng.info.phi || !ng.info.spacing) continue
-    const it = itemOf(l, 'negativa', `apoio ${ng.end === 'inicio' ? 'inicial' : 'final'}`)
+    if (ng.bars.length === 0 || !ng.info.phi || !ng.info.spacing) continue
+    const it = itemOf(l, 'negativa', negativeLabel(ng))
     // barra representativa a 1/4 (apoio do lado menor) ou 3/4 da largura: longe do título
     const bar = ng.bars[Math.floor(ng.bars.length * (ng.side === 'min' ? 0.25 : 0.75))]
     const pts: Vec2[] = [bar.a, bar.b]
     if (ng.hook > 0) pts.unshift(add(bar.a, v, -ng.hook))
     prims.push({ kind: 'polyline', points: pts, closed: false, layer: 'ARMADURA' })
     // faixa em que as barras se repetem
-    const f0 = mid(ng.bars[0].a, ng.bars[0].b)
-    const f1 = mid(ng.bars[ng.bars.length - 1].a, ng.bars[ng.bars.length - 1].b)
+    const first = ng.bars[0]
+    const last = ng.bars[ng.bars.length - 1]
+    const f0 = ng.hook > 0 ? mid(first.a, first.b) : supportPoint(ng, first)
+    const f1 = ng.hook > 0 ? mid(last.a, last.b) : supportPoint(ng, last)
     prims.push(ln(f0, f1, 'COTAS'))
     for (const p of [f0, f1]) prims.push(ln(add(p, u, -0.06), add(p, u, 0.06), 'COTAS'))
     // o texto corre para dentro do painel, a partir do eixo do apoio
     const inward = ng.side === 'min' ? 1 : -1
-    const axisPt = ng.hook > 0 ? bar.a : mid(bar.a, bar.b)
+    const axisPt = supportPoint(ng, bar)
     prims.push(
       tx(
         add(add(axisPt, u, inward * 0.08), v, 0.06),
@@ -340,7 +342,7 @@ export function latticeDetailPrims(
         Q(span + 0.04, z.negative - 0.01),
         generic
           ? 'negativa (bitola, passo e comprimento na lista de cada painel)'
-          : `${N(l.items.find((it) => it.role === 'negativa' && it.label.endsWith(edge.end === 'inicio' ? 'inicial' : 'final')))} φ${fmtPhi(edge.info.phi)} c/ ${cm(edge.info.spacing ?? 0)} · C = ${cm(edge.info.length)}`,
+          : `${N(itemOf(l, 'negativa', negativeLabel(edge)))} φ${fmtPhi(edge.info.phi)} c/ ${cm(edge.info.spacing ?? 0)} · C = ${cm(edge.info.length)}`,
         H,
       ),
     )
@@ -396,7 +398,7 @@ export function latticeListPrims(layouts: LatticeLayout[], o: Vec2): { prims: Dr
       }
       for (const ng of l.negatives) {
         if (ng.sharedWith) {
-          row(['', `Negativa — apoio ${ng.end === 'inicio' ? 'inicial' : 'final'}`, 'longitudinal', `ver ${ng.sharedWith}: a barra cavalga o apoio comum`, '—'])
+          row(['', `Negativa — apoio ${ng.end === 'inicio' ? 'inicial' : 'final'}`, 'longitudinal', `${ng.bars.length > 0 ? 'no trecho comum, ver' : 'ver'} ${ng.sharedWith}: a barra cavalga o apoio comum`, '—'])
         }
       }
       row(['', '', '', `total do painel: ${kg(l.totalKg)} kg · ${kg(l.kgPerM2)} kg/m²`, ''], 0.1)

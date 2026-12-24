@@ -722,6 +722,8 @@ export const useStore = create<HFState>()(
           'laje-distribuicao': true,
           'laje-travamento': true,
           'laje-vigota': true,
+          'laje-macica-positiva': true,
+          'laje-macica-negativa': true,
         },
         rebarElement: null,
         rebarSel: null,

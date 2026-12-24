@@ -37,7 +37,7 @@ import {
 } from '../analysis/buildModel'
 import { columnHalfExtents } from '../model/columnSection'
 import { polygonArea } from '../geometry/geometry'
-import { edgeContinuous, isRectangular, oneWaySpanStats, simplifyPolygon } from '../geometry/slabEdges'
+import { ONE_WAY_FIXED_SHARE, edgeContinuous, isRectangular, oneWaySpanStats, simplifyPolygon } from '../geometry/slabEdges'
 import {
   restrainingSlabs,
   slabScheme,
@@ -578,7 +578,8 @@ export function runSlabDesign(
           const endEdges: [number, number] = alongA ? [3, 1] : [0, 2]
           neighborStart = edgeContinuous(p[endEdges[0]], p[(endEdges[0] + 1) % 4], others)
           neighborEnd = edgeContinuous(p[endEdges[1]], p[(endEdges[1] + 1) % 4], others)
-          const holds = (e: number) => edgeContinuous(p[e], p[(e + 1) % 4], restraining(p[e], p[(e + 1) % 4]))
+          const holds = (e: number) =>
+            edgeContinuous(p[e], p[(e + 1) % 4], restraining(p[e], p[(e + 1) % 4]), ONE_WAY_FIXED_SHARE)
           fixedStart = !!lat.continuous && neighborStart && holds(endEdges[0])
           fixedEnd = !!lat.continuous && neighborEnd && holds(endEdges[1])
         } else {
@@ -708,13 +709,14 @@ export function runSlabDesign(
         continue
       }
 
+      const oneWay = !!slab.ribbed && slab.ribbed.dirs !== 'xy'
       const cont = [0, 1, 2, 3].map((i) => {
         const q = p[(i + 1) % 4]
         if (!scheme.supported.includes(i)) return false // borda livre não engasta
         // o próprio balanço conta com a vizinha para se equilibrar; o vão, só
         // com vizinha que não esteja em balanço a partir da mesma borda
         const own = !scheme.supported.includes((i + 2) % 4)
-        return edgeContinuous(p[i], q, own ? others : restraining(p[i], q))
+        return edgeContinuous(p[i], q, own ? others : restraining(p[i], q), oneWay ? ONE_WAY_FIXED_SHARE : undefined)
       })
       const spanA = dist(p[0], p[1])
       const spanB = dist(p[1], p[2])

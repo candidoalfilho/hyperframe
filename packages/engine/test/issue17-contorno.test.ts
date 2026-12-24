@@ -59,6 +59,14 @@ describe('contorno livre dividido nas vigas (#17)', () => {
     const ps = splitContour(planOf(casa()), rect(5, 0, 6.2, 4))
     expect(areas(ps)).toEqual([4.8])
   })
+  it('beiral mais curto que a vizinha: a laje do outro lado conta como continuidade', () => {
+    const miolo = slab('M', rect(0, 0, 5, 4))
+    const plan = planOf(casa(), [miolo, slab('B', rect(5, 1, 6, 3))])
+    expect(slabScheme(plan, plan.slabs[1]).cantilever!.continuous).toBe(true)
+    // sem laje do outro lado, continua sem
+    const so = planOf(casa(), [slab('B', rect(5, 1, 6, 3))])
+    expect(slabScheme(so, so.slabs[0]).cantilever!.continuous).toBe(false)
+  })
   it('sem viga nenhuma, o contorno é uma laje só (laje lisa)', () => {
     const l = [pt(0, 0), pt(6, 0), pt(6, 3), pt(3, 3), pt(3, 6), pt(0, 6)]
     expect(areas(splitContour(planOf([]), l))).toEqual([27])

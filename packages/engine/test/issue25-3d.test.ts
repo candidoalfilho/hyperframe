@@ -60,7 +60,8 @@ describe('grupos', () => {
 
   it('cada grupo aponta para a sua linha do quadro de ferros', () => {
     const items = results.detailing.steel.items
-    for (const g of groups) {
+    // a laje maciça não entra no quadro de ferros de vigas e pilares
+    for (const g of groups.filter((x) => x.elementKind !== 'slab')) {
       expect(g.pos, g.id).toBeDefined()
       const row = items.find((it) => it.elementId === g.elementId && it.pos === g.pos)
       expect(row, g.id).toBeDefined()
@@ -74,7 +75,7 @@ describe('grupos', () => {
     // longitudinais (positivas sem emenda, negativas, barras de pilar): n exato
     const sum = new Map<string, number>()
     for (const g of groups) {
-      if (g.category === 'viga-estribo' || g.category === 'pilar-estribo') continue
+      if (g.category === 'viga-estribo' || g.category === 'pilar-estribo' || g.elementKind === 'slab') continue
       const key = `${g.elementId}|${g.pos}`
       sum.set(key, (sum.get(key) ?? 0) + g.n)
       expect(g.paths.length, g.id).toBe(g.n)
@@ -329,6 +330,8 @@ describe('casos especiais', () => {
 
   it('sem detalhamento não há barras', () => {
     const empty = { ...results, detailing: { ...results.detailing, beams: [], columns: [] } }
-    expect(buildRebar3D(project, empty)).toEqual([])
+    // (as da laje vêm do dimensionamento dela, não do detalhamento de vigas e pilares)
+    expect(buildRebar3D(project, empty).filter((g) => g.elementKind !== 'slab')).toEqual([])
+    expect(buildRebar3D(project, { ...empty, slabDesign: [] })).toEqual([])
   })
 })

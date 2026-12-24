@@ -20,6 +20,7 @@ import {
 } from '../geometry/geometry'
 import { clipPolygon, overlapArea } from '../geometry/clip'
 import {
+  ONE_WAY_FIXED_SHARE,
   edgeContinuous,
   oneWayTributaryAreas,
   simplifyPolygon,
@@ -1209,7 +1210,7 @@ export function buildAnalysisModel(project: Project): {
         const restraining = restrainingSlabs(plan, slab)
         const fixed = poly.map((p, e) => {
           const q = poly[(e + 1) % n]
-          return considerContinuity && edgeContinuous(p, q, restraining(p, q))
+          return considerContinuity && edgeContinuous(p, q, restraining(p, q), ONE_WAY_FIXED_SHARE)
         })
         edgeShares = oneWayTributaryAreas(poly, oneWayAxis, (e) => fixed[e])
       } else {
