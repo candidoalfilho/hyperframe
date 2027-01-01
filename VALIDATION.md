@@ -53,6 +53,16 @@ HyperFrame é validado — e o que ainda falta antes de uso em projeto real.
   Branson, fórmula de Blondel
 - Reservatórios: M = γw·hw³/6 na parede, estanqueidade wk ≤ 0,2 mm com iteração de As,
   fundo engastado c/ coluna d'água, volume/peso em operação
+- Reservatório enterrado (`designBuriedTank`, issue #68): caixa 8×4 m, hw = 1,50 m,
+  parede/fundo 20 cm, H = 1,65 m, γ = 18/γsat = 20 kN/m³, φ = 30°, q = 5 kN/m² —
+  Mk cheia = 5,625; vazia repouso K0 = 10,1413125; vazia ativo Ka = 6,760875;
+  vazia NA no topo = 14,6334375 kN·m/m; Gperm = 389,4 kN; FS(NA = 1,00 m) = 1,0535
+  (critério de projeto ≥ 1,10); `lateralThrust` reaproveitado do muro de arrimo;
+  confronto independente com o exemplo numérico PCA/Univ. Colorado (2008), comparando
+  momentos característicos: cheia 159,28 vs 157,63 kN·m/m (+1,05%, diferença de γw
+  10 vs 62,4 pcf = 9,802 kN/m³), vazia com NA 12,44 vs 12,44 kN·m/m (<0,1%).
+  Prescrições: MPS/Sanepar 2025 mód. 7 §7 (wk ≤ 0,2 mm; NBR 6118 §13.4.3/§17.3.3.2),
+  §12 (janelas de alívio de subpressão na fase de obra) e §14.2 (FS ≥ 1,10)
 - Incêndio (NBR 14432/15200): TRRF por grupo×altura; tabelas 4/5 (vigas) e 6/7 (lajes)
   transcritas e testadas ponto a ponto c/ interpolação; pilares pelo método analítico
   (TRF = 120·(ΣR/120)^1,8) c/ âncora fechada
