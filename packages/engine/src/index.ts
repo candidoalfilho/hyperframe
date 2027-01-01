@@ -289,6 +289,13 @@ export {
   type TankWallResult,
 } from './nbr/nbr6118/tanks'
 export {
+  designBuriedTank,
+  type BuriedTankInput,
+  type BuriedTankCaseResult,
+  type BuriedTankWallResult,
+  type BuriedTankOutput,
+} from './nbr/nbr6118/buriedTank'
+export {
   designPileCap,
   type PileCapInput,
   type PileCapResult,
